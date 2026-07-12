@@ -1,0 +1,1606 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→import {
+     4→     4→  useCallback,
+     5→     5→  useEffect,
+     6→     6→  useMemo,
+     7→     7→  useRef,
+     8→     8→  useState,
+     9→     9→  type ChangeEvent,
+    10→    10→  type KeyboardEvent,
+    11→    11→} from "react";
+    12→    12→import { useSession } from "next-auth/react";
+    13→    13→import {
+    14→    14→  Heart,
+    15→    15→  MessageCircle,
+    16→    16→  ImagePlus,
+    17→    17→  Send,
+    18→    18→  MoreHorizontal,
+    19→    19→  Flag,
+    20→    20→  X,
+    21→    21→  Loader2,
+    22→    22→  CornerDownRight,
+    23→    23→  BadgeCheck,
+    24→    24→  MapPin,
+    25→    25→  Users,
+    26→    26→  Sparkles,
+    27→    27→  RefreshCw,
+    28→    28→  Maximize2,
+    29→    29→} from "lucide-react";
+    30→    30→import { toast } from "sonner";
+    31→    31→
+    32→    32→import { Button } from "@/components/ui/button";
+    33→    33→import { Card, CardContent } from "@/components/ui/card";
+    34→    34→import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+    35→    35→import { Badge } from "@/components/ui/badge";
+    36→    36→import { Textarea } from "@/components/ui/textarea";
+    37→    37→import { Skeleton } from "@/components/ui/skeleton";
+    38→    38→import {
+    39→    39→  DropdownMenu,
+    40→    40→  DropdownMenuContent,
+    41→    41→  DropdownMenuItem,
+    42→    42→  DropdownMenuTrigger,
+    43→    43→} from "@/components/ui/dropdown-menu";
+    44→    44→import {
+    45→    45→  Dialog,
+    46→    46→  DialogContent,
+    47→    47→  DialogDescription,
+    48→    48→  DialogFooter,
+    49→    49→  DialogHeader,
+    50→    50→  DialogTitle,
+    51→    51→} from "@/components/ui/dialog";
+    52→    52→
+    53→    53→import { timeAgo, generateAvatar, getAvatarColor } from "@/lib/format";
+    54→    54→import { navigateTo } from "@/lib/store";
+    55→    55→
+    56→    56→// ---------------- Types ----------------
+    57→    57→
+    58→    58→interface Author {
+    59→    59→  id: string;
+    60→    60→  name: string;
+    61→    61→  image: string | null;
+    62→    62→  district: string | null;
+    63→    63→  isBot: boolean;
+    64→    64→  role?: string;
+    65→    65→}
+    66→    66→
+    67→    67→interface PostImage {
+    68→    68→  id: string;
+    69→    69→  imageUrl: string;
+    70→    70→  altText: string | null;
+    71→    71→  position: number;
+    72→    72→}
+    73→    73→
+    74→    74→interface Post {
+    75→    75→  id: string;
+    76→    76→  content: string;
+    77→    77→  createdAt: string;
+    78→    78→  status: string;
+    79→    79→  isBotPost: boolean;
+    80→    80→  likeCount: number;
+    81→    81→  commentCount: number;
+    82→    82→  hasLiked: boolean;
+    83→    83→  author: Author;
+    84→    84→  images: PostImage[];
+    85→    85→  message?: string;
+    86→    86→}
+    87→    87→
+    88→    88→interface Comment {
+    89→    89→  id: string;
+    90→    90→  content: string;
+    91→    91→  createdAt: string;
+    92→    92→  isBot: boolean;
+    93→    93→  likeCount: number;
+    94→    94→  hasLiked: boolean;
+    95→    95→  author: Author;
+    96→    96→  replies: Comment[];
+    97→    97→  message?: string;
+    98→    98→}
+    99→    99→
+   100→   100→// ---------------- Constants ----------------
+   101→   101→
+   102→   102→const PAGE_SIZE = 10;
+   103→   103→const MAX_IMAGES = 4;
+   104→   104→const MAX_CONTENT = 2000;
+   105→   105→const MAX_COMMENT = 500;
+   106→   106→const REPORT_REASONS = [
+   107→   107→  "Spam or scam attempt",
+   108→   108→  "Harassment or hate speech",
+   109→   109→  "Misleading or false information",
+   110→   110→  "Inappropriate or offensive content",
+   111→   111→  "Something else",
+   112→   112→];
+   113→   113→
+   114→   114→// ---------------- Main Component ----------------
+   115→   115→
+   116→   116→export function CommunityView() {
+   117→   117→  const { data: session } = useSession();
+   118→   118→
+   119→   119→  const [posts, setPosts] = useState<Post[]>([]);
+   120→   120→  const [loading, setLoading] = useState(true);
+   121→   121→  const [loadingMore, setLoadingMore] = useState(false);
+   122→   122→  const [error, setError] = useState<string | null>(null);
+   123→   123→  const [nextCursor, setNextCursor] = useState<string | null>(null);
+   124→   124→
+   125→   125→  const sentinelRef = useRef<HTMLDivElement | null>(null);
+   126→   126→  const observerRef = useRef<IntersectionObserver | null>(null);
+   127→   127→  const loadingMoreRef = useRef(false);
+   128→   128→
+   129→   129→  // Fetch initial posts
+   130→   130→  const fetchPosts = useCallback(async (reset = false) => {
+   131→   131→    if (reset) {
+   132→   132→      setLoading(true);
+   133→   133→      setError(null);
+   134→   134→    }
+   135→   135→    try {
+   136→   136→      const res = await fetch(
+   137→   137→        `/api/community/posts?limit=${PAGE_SIZE}`,
+   138→   138→        { cache: "no-store" }
+   139→   139→      );
+   140→   140→      if (!res.ok) throw new Error("Failed to fetch posts");
+   141→   141→      const data = await res.json();
+   142→   142→      setPosts(data.posts || []);
+   143→   143→      setNextCursor(data.nextCursor ?? null);
+   144→   144→    } catch (err) {
+   145→   145→      console.error("[CommunityView] fetchPosts", err);
+   146→   146→      setError("Unable to load community posts. Please try again.");
+   147→   147→    } finally {
+   148→   148→      setLoading(false);
+   149→   149→      setLoadingMore(false);
+   150→   150→      loadingMoreRef.current = false;
+   151→   151→    }
+   152→   152→  }, []);
+   153→   153→
+   154→   154→  // Fetch more posts (infinite scroll)
+   155→   155→  const fetchMore = useCallback(async () => {
+   156→   156→    if (loadingMoreRef.current || !nextCursor) return;
+   157→   157→    loadingMoreRef.current = true;
+   158→   158→    setLoadingMore(true);
+   159→   159→    try {
+   160→   160→      const res = await fetch(
+   161→   161→        `/api/community/posts?limit=${PAGE_SIZE}&cursor=${encodeURIComponent(nextCursor)}`,
+   162→   162→        { cache: "no-store" }
+   163→   163→      );
+   164→   164→      if (!res.ok) throw new Error("Failed to fetch more posts");
+   165→   165→      const data = await res.json();
+   166→   166→      setPosts((prev) => {
+   167→   167→        // De-dup by id in case cursor overlap
+   168→   168→        const existing = new Set(prev.map((p) => p.id));
+   169→   169→        const merged = [...prev, ...(data.posts || []).filter((p: Post) => !existing.has(p.id))];
+   170→   170→        return merged;
+   171→   171→      });
+   172→   172→      setNextCursor(data.nextCursor ?? null);
+   173→   173→    } catch (err) {
+   174→   174→      console.error("[CommunityView] fetchMore", err);
+   175→   175→      toast.error("Could not load more posts.");
+   176→   176→    } finally {
+   177→   177→      setLoadingMore(false);
+   178→   178→      loadingMoreRef.current = false;
+   179→   179→    }
+   180→   180→  }, [nextCursor]);
+   181→   181→
+   182→   182→  // Initial load
+   183→   183→  useEffect(() => {
+   184→   184→    fetchPosts(true);
+   185→   185→  }, [fetchPosts]);
+   186→   186→
+   187→   187→  // Infinite scroll observer
+   188→   188→  useEffect(() => {
+   189→   189→    if (!sentinelRef.current) return;
+   190→   190→    const sentinel = sentinelRef.current;
+   191→   191→
+   192→   192→    observerRef.current?.disconnect();
+   193→   193→    observerRef.current = new IntersectionObserver(
+   194→   194→      (entries) => {
+   195→   195→        const entry = entries[0];
+   196→   196→        if (entry.isIntersecting && nextCursor && !loadingMoreRef.current) {
+   197→   197→          fetchMore();
+   198→   198→        }
+   199→   199→      },
+   200→   200→      { rootMargin: "400px 0px" }
+   201→   201→    );
+   202→   202→    observerRef.current.observe(sentinel);
+   203→   203→    return () => observerRef.current?.disconnect();
+   204→   204→  }, [nextCursor, fetchMore]);
+   205→   205→
+   206→   206→  // Handlers for updating posts state from child components
+   207→   207→  const handlePostCreated = useCallback((post: Post) => {
+   208→   208→    setPosts((prev) => [post, ...prev]);
+   209→   209→  }, []);
+   210→   210→
+   211→   211→  const handleLikeUpdate = useCallback(
+   212→   212→    (postId: string, liked: boolean, likeCount: number) => {
+   213→   213→      setPosts((prev) =>
+   214→   214→        prev.map((p) =>
+   215→   215→          p.id === postId ? { ...p, hasLiked: liked, likeCount } : p
+   216→   216→        )
+   217→   217→      );
+   218→   218→    },
+   219→   219→    []
+   220→   220→  );
+   221→   221→
+   222→   222→  const handleCommentCountUpdate = useCallback(
+   223→   223→    (postId: string, delta: number) => {
+   224→   224→      setPosts((prev) =>
+   225→   225→        prev.map((p) =>
+   226→   226→          p.id === postId
+   227→   227→            ? { ...p, commentCount: Math.max(0, p.commentCount + delta) }
+   228→   228→            : p
+   229→   229→        )
+   230→   230→      );
+   231→   231→    },
+   232→   232→    []
+   233→   233→  );
+   234→   234→
+   235→   235→  const isAuthenticated = !!session?.user;
+   236→   236→
+   237→   237→  return (
+   238→   238→    <div className="min-h-screen bg-gradient-to-b from-emerald-50/40 via-background to-background dark:from-emerald-950/10">
+   239→   239→      <div className="max-w-2xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
+   240→   240→        {/* Header */}
+   241→   241→        <header className="mb-5 sm:mb-6">
+   242→   242→          <div className="flex items-center justify-between gap-3">
+   243→   243→            <div className="flex items-center gap-3">
+   244→   244→              <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+   245→   245→                <Users className="h-5 w-5 sm:h-6 sm:w-6" />
+   246→   246→              </div>
+   247→   247→              <div>
+   248→   248→                <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">
+   249→   249→                  Community
+   250→   250→                  <Badge
+   251→   251→                    variant="secondary"
+   252→   252→                    className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hidden sm:inline-flex"
+   253→   253→                  >
+   254→   254→                    <Sparkles className="h-3 w-3 mr-1" />
+   255→   255→                    Live
+   256→   256→                  </Badge>
+   257→   257→                </h1>
+   258→   258→                <p className="text-xs sm:text-sm text-muted-foreground">
+   259→   259→                  Real stories from real workers
+   260→   260→                </p>
+   261→   261→              </div>
+   262→   262→            </div>
+   263→   263→            <Button
+   264→   264→              variant="ghost"
+   265→   265→              size="icon"
+   266→   266→              className="h-10 w-10 shrink-0"
+   267→   267→              aria-label="Refresh feed"
+   268→   268→              onClick={() => fetchPosts(true)}
+   269→   269→              disabled={loading}
+   270→   270→            >
+   271→   271→              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+   272→   272→            </Button>
+   273→   273→          </div>
+   274→   274→        </header>
+   275→   275→
+   276→   276→        {/* Composer */}
+   277→   277→        <PostComposer
+   278→   278→          isAuthenticated={isAuthenticated}
+   279→   279→          onPostCreated={handlePostCreated}
+   280→   280→        />
+   281→   281→
+   282→   282→        {/* Feed */}
+   283→   283→        <div className="mt-5 sm:mt-6 space-y-4">
+   284→   284→          {loading ? (
+   285→   285→            <FeedSkeleton />
+   286→   286→          ) : error ? (
+   287→   287→            <ErrorState message={error} onRetry={() => fetchPosts(true)} />
+   288→   288→          ) : posts.length === 0 ? (
+   289→   289→            <EmptyState />
+   290→   290→          ) : (
+   291→   291→            posts.map((post) => (
+   292→   292→              <PostCard
+   293→   293→                key={post.id}
+   294→   294→                post={post}
+   295→   295→                isAuthenticated={isAuthenticated}
+   296→   296→                onLikeUpdate={handleLikeUpdate}
+   297→   297→                onCommentCountUpdate={handleCommentCountUpdate}
+   298→   298→              />
+   299→   299→            ))
+   300→   300→          )}
+   301→   301→
+   302→   302→          {/* Infinite scroll sentinel */}
+   303→   303→          {!loading && !error && posts.length > 0 && (
+   304→   304→            <div ref={sentinelRef} className="h-12 flex items-center justify-center">
+   305→   305→              {loadingMore ? (
+   306→   306→                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+   307→   307→                  <Loader2 className="h-4 w-4 animate-spin" />
+   308→   308→                  Loading more posts…
+   309→   309→                </div>
+   310→   310→              ) : !nextCursor ? (
+   311→   311→                <p className="text-xs text-muted-foreground">
+   312→   312→                  You&apos;ve reached the end
+   313→   313→                </p>
+   314→   314→              ) : null}
+   315→   315→            </div>
+   316→   316→          )}
+   317→   317→        </div>
+   318→   318→      </div>
+   319→   319→    </div>
+   320→   320→  );
+   321→   321→}
+   322→   322→
+   323→   323→// ---------------- Post Composer ----------------
+   324→   324→
+   325→   325→interface PostComposerProps {
+   326→   326→  isAuthenticated: boolean;
+   327→   327→  onPostCreated: (post: Post) => void;
+   328→   328→}
+   329→   329→
+   330→   330→function PostComposer({ isAuthenticated, onPostCreated }: PostComposerProps) {
+   331→   331→  const { data: session } = useSession();
+   332→   332→  const [content, setContent] = useState("");
+   333→   333→  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+   334→   334→  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+   335→   335→  const [submitting, setSubmitting] = useState(false);
+   336→   336→  const [uploading, setUploading] = useState(false);
+   337→   337→  const fileInputRef = useRef<HTMLInputElement | null>(null);
+   338→   338→
+   339→   339→  // Cleanup preview URLs on unmount / change
+   340→   340→  useEffect(() => {
+   341→   341→    return () => {
+   342→   342→      previewUrls.forEach((url) => URL.revokeObjectURL(url));
+   343→   343→    };
+   344→   344→     
+   345→   345→  }, []);
+   346→   346→
+   347→   347→  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+   348→   348→    const files = Array.from(e.target.files || []);
+   349→   349→    if (files.length === 0) return;
+   350→   350→
+   351→   351→    if (selectedFiles.length + files.length > MAX_IMAGES) {
+   352→   352→      toast.error(`You can attach up to ${MAX_IMAGES} images.`);
+   353→   353→      e.target.value = "";
+   354→   354→      return;
+   355→   355→    }
+   356→   356→
+   357→   357→    const validFiles = files.filter((f) =>
+   358→   358→      ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(f.type)
+   359→   359→    );
+   360→   360→    if (validFiles.length !== files.length) {
+   361→   361→      toast.error("Only JPEG, PNG, WebP, and GIF images are allowed.");
+   362→   362→    }
+   363→   363→    if (validFiles.length === 0) {
+   364→   364→      e.target.value = "";
+   365→   365→      return;
+   366→   366→    }
+   367→   367→
+   368→   368→    const oversized = validFiles.filter((f) => f.size > 5 * 1024 * 1024);
+   369→   369→    if (oversized.length > 0) {
+   370→   370→      toast.error("Each image must be smaller than 5MB.");
+   371→   371→      e.target.value = "";
+   372→   372→      return;
+   373→   373→    }
+   374→   374→
+   375→   375→    const newUrls = validFiles.map((f) => URL.createObjectURL(f));
+   376→   376→    setSelectedFiles((prev) => [...prev, ...validFiles]);
+   377→   377→    setPreviewUrls((prev) => [...prev, ...newUrls]);
+   378→   378→    e.target.value = "";
+   379→   379→  };
+   380→   380→
+   381→   381→  const removeImage = (idx: number) => {
+   382→   382→    URL.revokeObjectURL(previewUrls[idx]);
+   383→   383→    setSelectedFiles((prev) => prev.filter((_, i) => i !== idx));
+   384→   384→    setPreviewUrls((prev) => prev.filter((_, i) => i !== idx));
+   385→   385→  };
+   386→   386→
+   387→   387→  const uploadImages = async (): Promise<{ url: string; alt: string }[]> => {
+   388→   388→    if (selectedFiles.length === 0) return [];
+   389→   389→    setUploading(true);
+   390→   390→    try {
+   391→   391→      const formData = new FormData();
+   392→   392→      selectedFiles.forEach((f) => formData.append("images", f));
+   393→   393→      const res = await fetch("/api/upload", { method: "POST", body: formData });
+   394→   394→      const data = await res.json();
+   395→   395→      if (!res.ok) {
+   396→   396→        throw new Error(data?.error || "Image upload failed");
+   397→   397→      }
+   398→   398→      return data.images || [];
+   399→   399→    } finally {
+   400→   400→      setUploading(false);
+   401→   401→    }
+   402→   402→  };
+   403→   403→
+   404→   404→  const handleSubmit = async () => {
+   405→   405→    if (!isAuthenticated) {
+   406→   406→      toast.error("Please sign in to post");
+   407→   407→      navigateTo("login");
+   408→   408→      return;
+   409→   409→    }
+   410→   410→
+   411→   411→    const trimmed = content.trim();
+   412→   412→    if (!trimmed && selectedFiles.length === 0) {
+   413→   413→      toast.error("Write something or add an image to post.");
+   414→   414→      return;
+   415→   415→    }
+   416→   416→    if (trimmed.length > MAX_CONTENT) {
+   417→   417→      toast.error(`Post is too long (max ${MAX_CONTENT} characters).`);
+   418→   418→      return;
+   419→   419→    }
+   420→   420→
+   421→   421→    setSubmitting(true);
+   422→   422→    try {
+   423→   423→      let uploadedImages: { url: string; alt: string }[] = [];
+   424→   424→      if (selectedFiles.length > 0) {
+   425→   425→        uploadedImages = await uploadImages();
+   426→   426→      }
+   427→   427→
+   428→   428→      const res = await fetch("/api/community/posts", {
+   429→   429→        method: "POST",
+   430→   430→        headers: { "Content-Type": "application/json" },
+   431→   431→        body: JSON.stringify({
+   432→   432→          content: trimmed,
+   433→   433→          images: uploadedImages.length > 0 ? uploadedImages : undefined,
+   434→   434→        }),
+   435→   435→      });
+   436→   436→
+   437→   437→      const data = await res.json();
+   438→   438→      if (!res.ok) {
+   439→   439→        throw new Error(data?.error || "Failed to create post");
+   440→   440→      }
+   441→   441→
+   442→   442→      // Reset composer
+   443→   443→      setContent("");
+   444→   444→      previewUrls.forEach((u) => URL.revokeObjectURL(u));
+   445→   445→      setSelectedFiles([]);
+   446→   446→      setPreviewUrls([]);
+   447→   447→
+   448→   448→      // If post was held for moderation, show a toast — API may not return the
+   449→   449→      // post in the feed yet, so still prepend but with the moderation flag.
+   450→   450→      if (data.message) {
+   451→   451→        toast.info(data.message);
+   452→   452→      } else {
+   453→   453→        toast.success("Posted to community");
+   454→   454→      }
+   455→   455→
+   456→   456→      // Only prepend if the post was published (status check via message presence
+   457→   457→      // is not reliable; the API returns the post object either way).
+   458→   458→      if (data.id) {
+   459→   459→        const newPost: Post = {
+   460→   460→          id: data.id,
+   461→   461→          content: data.content,
+   462→   462→          createdAt: data.createdAt,
+   463→   463→          status: data.status,
+   464→   464→          isBotPost: data.isBotPost ?? false,
+   465→   465→          likeCount: data.likeCount ?? 0,
+   466→   466→          commentCount: data.commentCount ?? 0,
+   467→   467→          hasLiked: data.hasLiked ?? false,
+   468→   468→          author: data.author,
+   469→   469→          images: data.images || [],
+   470→   470→        };
+   471→   471→        onPostCreated(newPost);
+   472→   472→      }
+   473→   473→    } catch (err) {
+   474→   474→      const msg = err instanceof Error ? err.message : "Failed to create post";
+   475→   475→      toast.error(msg);
+   476→   476→    } finally {
+   477→   477→      setSubmitting(false);
+   478→   478→    }
+   479→   479→  };
+   480→   480→
+   481→   481→  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+   482→   482→    // Ctrl/Cmd + Enter to submit
+   483→   483→    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+   484→   484→      e.preventDefault();
+   485→   485→      handleSubmit();
+   486→   486→    }
+   487→   487→  };
+   488→   488→
+   489→   489→  // If not authenticated, show sign-in prompt
+   490→   490→  if (!isAuthenticated) {
+   491→   491→    return (
+   492→   492→      <Card className="border-primary/20 bg-primary/[0.03]">
+   493→   493→        <CardContent className="p-4 sm:p-5">
+   494→   494→          <div className="flex items-center gap-3">
+   495→   495→            <Avatar className="h-10 w-10 sm:h-11 sm:w-11">
+   496→   496→              <AvatarFallback className="bg-muted text-muted-foreground">
+   497→   497→                <Users className="h-5 w-5" />
+   498→   498→              </AvatarFallback>
+   499→   499→            </Avatar>
+   500→   500→            <div className="flex-1 min-w-0">
+   501→   501→              <p className="text-sm font-medium truncate">
+   502→   502→                Join the conversation
+   503→   503→              </p>
+   504→   504→              <p className="text-xs text-muted-foreground">
+   505→   505→                Sign in to share your story and connect with workers.
+   506→   506→              </p>
+   507→   507→            </div>
+   508→   508→            <Button
+   509→   509→              size="sm"
+   510→   510→              onClick={() => navigateTo("login")}
+   511→   511→              className="shrink-0"
+   512→   512→            >
+   513→   513→              Sign in
+   514→   514→            </Button>
+   515→   515→          </div>
+   516→   516→        </CardContent>
+   517→   517→      </Card>
+   518→   518→    );
+   519→   519→  }
+   520→   520→
+   521→   521→  const remaining = MAX_CONTENT - content.length;
+   522→   522→
+   523→   523→  return (
+   524→   524→    <Card className="border-border/80 shadow-sm">
+   525→   525→      <CardContent className="p-4 sm:p-5">
+   526→   526→        <div className="flex gap-3">
+   527→   527→          <Avatar className="h-10 w-10 sm:h-11 sm:w-11 shrink-0">
+   528→   528→            {session?.user?.image ? (
+   529→   529→              <AvatarImage src={session.user.image} alt={session.user.name || "You"} />
+   530→   530→            ) : null}
+   531→   531→            <AvatarFallback
+   532→   532→              className={getAvatarColor(session?.user?.name || "You")}
+   533→   533→            >
+   534→   534→              {generateAvatar(session?.user?.name || "You")}
+   535→   535→            </AvatarFallback>
+   536→   536→          </Avatar>
+   537→   537→
+   538→   538→          <div className="flex-1 min-w-0 space-y-3">
+   539→   539→            <Textarea
+   540→   540→              value={content}
+   541→   541→              onChange={(e) => setContent(e.target.value)}
+   542→   542→              onKeyDown={handleKeyDown}
+   543→   543→              placeholder="Share your experience, ask a question, or post an update…"
+   544→   544→              className="min-h-[88px] resize-none border-0 bg-muted/40 focus-visible:bg-background focus-visible:ring-1 px-3"
+   545→   545→              maxLength={MAX_CONTENT}
+   546→   546→              aria-label="Post content"
+   547→   547→            />
+   548→   548→
+   549→   549→            {/* Image previews */}
+   550→   550→            {previewUrls.length > 0 && (
+   551→   551→              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+   552→   552→                {previewUrls.map((url, idx) => (
+   553→   553→                  <div
+   554→   554→                    key={idx}
+   555→   555→                    className="relative group aspect-square rounded-lg overflow-hidden border border-border bg-muted"
+   556→   556→                  >
+   557→   557→                    { }
+   558→   558→                    <img
+   559→   559→                      src={url}
+   560→   560→                      alt={`Preview ${idx + 1}`}
+   561→   561→                      className="w-full h-full object-cover"
+   562→   562→                    />
+   563→   563→                    <button
+   564→   564→                      type="button"
+   565→   565→                      onClick={() => removeImage(idx)}
+   566→   566→                      className="absolute top-1 right-1 h-7 w-7 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 transition-colors"
+   567→   567→                      aria-label={`Remove image ${idx + 1}`}
+   568→   568→                    >
+   569→   569→                      <X className="h-3.5 w-3.5" />
+   570→   570→                    </button>
+   571→   571→                  </div>
+   572→   572→                ))}
+   573→   573→              </div>
+   574→   574→            )}
+   575→   575→
+   576→   576→            <div className="flex items-center justify-between gap-2 pt-1">
+   577→   577→              <div className="flex items-center gap-1">
+   578→   578→                <input
+   579→   579→                  ref={fileInputRef}
+   580→   580→                  type="file"
+   581→   581→                  accept="image/jpeg,image/png,image/webp,image/gif"
+   582→   582→                  multiple
+   583→   583→                  className="hidden"
+   584→   584→                  onChange={handleFileSelect}
+   585→   585→                  aria-label="Upload images"
+   586→   586→                />
+   587→   587→                <Button
+   588→   588→                  type="button"
+   589→   589→                  variant="ghost"
+   590→   590→                  size="sm"
+   591→   591→                  onClick={() => fileInputRef.current?.click()}
+   592→   592→                  disabled={selectedFiles.length >= MAX_IMAGES || submitting}
+   593→   593→                  className="text-muted-foreground hover:text-primary h-9"
+   594→   594→                >
+   595→   595→                  <ImagePlus className="h-4 w-4 mr-1.5" />
+   596→   596→                  <span className="hidden sm:inline">Photo</span>
+   597→   597→                  {selectedFiles.length > 0 && (
+   598→   598→                    <Badge
+   599→   599→                      variant="secondary"
+   600→   600→                      className="ml-1 bg-primary/10 text-primary text-[10px] px-1.5 py-0"
+   601→   601→                    >
+   602→   602→                      {selectedFiles.length}/{MAX_IMAGES}
+   603→   603→                    </Badge>
+   604→   604→                  )}
+   605→   605→                </Button>
+   606→   606→              </div>
+   607→   607→
+   608→   608→              <div className="flex items-center gap-3">
+   609→   609→                {content.length > 0 && (
+   610→   610→                  <span
+   611→   611→                    className={`text-xs tabular-nums ${
+   612→   612→                      remaining < 100
+   613→   613→                        ? remaining < 0
+   614→   614→                          ? "text-destructive"
+   615→   615→                          : "text-amber-600 dark:text-amber-400"
+   616→   616→                        : "text-muted-foreground"
+   617→   617→                    }`}
+   618→   618→                  >
+   619→   619→                    {remaining}
+   620→   620→                  </span>
+   621→   621→                )}
+   622→   622→                <Button
+   623→   623→                  type="button"
+   624→   624→                  size="sm"
+   625→   625→                  onClick={handleSubmit}
+   626→   626→                  disabled={
+   627→   627→                    submitting ||
+   628→   628→                    uploading ||
+   629→   629→                    (!content.trim() && selectedFiles.length === 0)
+   630→   630→                  }
+   631→   631→                  className="h-9 px-4"
+   632→   632→                >
+   633→   633→                  {submitting || uploading ? (
+   634→   634→                    <>
+   635→   635→                      <Loader2 className="h-4 w-4 animate-spin" />
+   636→   636→                      {uploading ? "Uploading…" : "Posting…"}
+   637→   637→                    </>
+   638→   638→                  ) : (
+   639→   639→                    <>
+   640→   640→                      <Send className="h-4 w-4" />
+   641→   641→                      Post
+   642→   642→                    </>
+   643→   643→                  )}
+   644→   644→                </Button>
+   645→   645→              </div>
+   646→   646→            </div>
+   647→   647→          </div>
+   648→   648→        </div>
+   649→   649→      </CardContent>
+   650→   650→    </Card>
+   651→   651→  );
+   652→   652→}
+   653→   653→
+   654→   654→// ---------------- Post Card ----------------
+   655→   655→
+   656→   656→interface PostCardProps {
+   657→   657→  post: Post;
+   658→   658→  isAuthenticated: boolean;
+   659→   659→  onLikeUpdate: (postId: string, liked: boolean, likeCount: number) => void;
+   660→   660→  onCommentCountUpdate: (postId: string, delta: number) => void;
+   661→   661→}
+   662→   662→
+   663→   663→function PostCard({
+   664→   664→  post,
+   665→   665→  isAuthenticated,
+   666→   666→  onLikeUpdate,
+   667→   667→  onCommentCountUpdate,
+   668→   668→}: PostCardProps) {
+   669→   669→  const [commentsOpen, setCommentsOpen] = useState(false);
+   670→   670→  const [likePending, setLikePending] = useState(false);
+   671→   671→  const [reportOpen, setReportOpen] = useState(false);
+   672→   672→
+   673→   673→  const handleLike = async () => {
+   674→   674→    if (!isAuthenticated) {
+   675→   675→      toast.error("Please sign in to like posts");
+   676→   676→      navigateTo("login");
+   677→   677→      return;
+   678→   678→    }
+   679→   679→    if (likePending) return;
+   680→   680→
+   681→   681→    // Optimistic update
+   682→   682→    const newLiked = !post.hasLiked;
+   683→   683→    const newCount = newLiked ? post.likeCount + 1 : Math.max(0, post.likeCount - 1);
+   684→   684→    onLikeUpdate(post.id, newLiked, newCount);
+   685→   685→    setLikePending(true);
+   686→   686→
+   687→   687→    try {
+   688→   688→      const res = await fetch(`/api/community/posts/${post.id}/like`, {
+   689→   689→        method: "POST",
+   690→   690→      });
+   691→   691→      if (!res.ok) throw new Error("Failed to toggle like");
+   692→   692→      const data = await res.json();
+   693→   693→      onLikeUpdate(post.id, data.liked, data.likeCount);
+   694→   694→    } catch (err) {
+   695→   695→      // Revert on error
+   696→   696→      onLikeUpdate(post.id, post.hasLiked, post.likeCount);
+   697→   697→      toast.error("Could not update like. Please try again.");
+   698→   698→    } finally {
+   699→   699→      setLikePending(false);
+   700→   700→    }
+   701→   701→  };
+   702→   702→
+   703→   703→  const toggleComments = () => {
+   704→   704→    setCommentsOpen((prev) => !prev);
+   705→   705→  };
+   706→   706→
+   707→   707→  return (
+   708→   708→    <Card className="overflow-hidden border-border/80 shadow-sm hover:shadow-md transition-shadow">
+   709→   709→      <CardContent className="p-4 sm:p-5">
+   710→   710→        {/* Header */}
+   711→   711→        <div className="flex items-start gap-3">
+   712→   712→          <Avatar className="h-10 w-10 sm:h-11 sm:w-11 shrink-0">
+   713→   713→            {post.author.image ? (
+   714→   714→              <AvatarImage src={post.author.image} alt={post.author.name} />
+   715→   715→            ) : null}
+   716→   716→            <AvatarFallback className={getAvatarColor(post.author.name)}>
+   717→   717→              {generateAvatar(post.author.name)}
+   718→   718→            </AvatarFallback>
+   719→   719→          </Avatar>
+   720→   720→
+   721→   721→          <div className="flex-1 min-w-0">
+   722→   722→            <div className="flex items-center gap-1.5 flex-wrap">
+   723→   723→              <span className="font-semibold text-sm sm:text-base truncate">
+   724→   724→                {post.author.name}
+   725→   725→              </span>
+   726→   726→              {post.author.isBot || post.isBotPost ? (
+   727→   727→                <Badge
+   728→   728→                  variant="secondary"
+   729→   729→                  className="bg-primary/10 text-primary gap-1 px-1.5 py-0 text-[10px]"
+   730→   730→                  title="Community member"
+   731→   731→                >
+   732→   732→                  <BadgeCheck className="h-3 w-3" />
+   733→   733→                  Member
+   734→   734→                </Badge>
+   735→   735→              ) : null}
+   736→   736→              {post.author.role && post.author.role === "ADMIN" && (
+   737→   737→                <Badge
+   738→   738→                  variant="secondary"
+   739→   739→                  className="bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0 text-[10px]"
+   740→   740→                >
+   741→   741→                  Admin
+   742→   742→                </Badge>
+   743→   743→              )}
+   744→   744→            </div>
+   745→   745→            <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+   746→   746→              {post.author.district && (
+   747→   747→                <>
+   748→   748→                  <MapPin className="h-3 w-3" />
+   749→   749→                  <span className="truncate">{post.author.district}</span>
+   750→   750→                  <span aria-hidden>·</span>
+   751→   751→                </>
+   752→   752→              )}
+   753→   753→              <span>{timeAgo(post.createdAt)}</span>
+   754→   754→            </div>
+   755→   755→          </div>
+   756→   756→
+   757→   757→          {/* Report / actions dropdown */}
+   758→   758→          <DropdownMenu>
+   759→   759→            <DropdownMenuTrigger asChild>
+   760→   760→              <Button
+   761→   761→                variant="ghost"
+   762→   762→                size="icon"
+   763→   763→                className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
+   764→   764→                aria-label="Post options"
+   765→   765→              >
+   766→   766→                <MoreHorizontal className="h-4 w-4" />
+   767→   767→              </Button>
+   768→   768→            </DropdownMenuTrigger>
+   769→   769→            <DropdownMenuContent align="end" className="w-44">
+   770→   770→              <DropdownMenuItem
+   771→   771→                onClick={() => setReportOpen(true)}
+   772→   772→                className="text-amber-600 dark:text-amber-400 focus:text-amber-600 focus:dark:text-amber-400"
+   773→   773→              >
+   774→   774→                <Flag className="h-4 w-4 mr-2" />
+   775→   775→                Report post
+   776→   776→              </DropdownMenuItem>
+   777→   777→            </DropdownMenuContent>
+   778→   778→          </DropdownMenu>
+   779→   779→        </div>
+   780→   780→
+   781→   781→        {/* Content */}
+   782→   782→        {post.content && (
+   783→   783→          <p className="text-sm sm:text-[15px] leading-relaxed mt-3 whitespace-pre-wrap break-words">
+   784→   784→            {post.content}
+   785→   785→          </p>
+   786→   786→        )}
+   787→   787→
+   788→   788→        {/* Images */}
+   789→   789→        {post.images && post.images.length > 0 && (
+   790→   790→          <PostImages images={post.images} />
+   791→   791→        )}
+   792→   792→
+   793→   793→        {/* Actions */}
+   794→   794→        <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-border/70">
+   795→   795→          <div className="flex items-center gap-1 sm:gap-2">
+   796→   796→            <LikeButton
+   797→   797→              liked={post.hasLiked}
+   798→   798→              count={post.likeCount}
+   799→   799→              pending={likePending}
+   800→   800→              onClick={handleLike}
+   801→   801→            />
+   802→   802→            <Button
+   803→   803→              variant="ghost"
+   804→   804→              size="sm"
+   805→   805→              onClick={toggleComments}
+   806→   806→              className={`h-9 px-2.5 ${
+   807→   807→                commentsOpen
+   808→   808→                  ? "text-primary bg-primary/5"
+   809→   809→                  : "text-muted-foreground hover:text-foreground"
+   810→   810→              }`}
+   811→   811→              aria-label="Comments"
+   812→   812→              aria-expanded={commentsOpen}
+   813→   813→            >
+   814→   814→              <MessageCircle className="h-4 w-4" />
+   815→   815→              <span className="text-xs font-medium tabular-nums">
+   816→   816→                {post.commentCount}
+   817→   817→              </span>
+   818→   818→            </Button>
+   819→   819→          </div>
+   820→   820→
+   821→   821→          <span className="text-[11px] text-muted-foreground hidden sm:inline">
+   822→   822→            Be kind and respectful
+   823→   823→          </span>
+   824→   824→        </div>
+   825→   825→
+   826→   826→        {/* Comments */}
+   827→   827→        {commentsOpen && (
+   828→   828→          <CommentsSection
+   829→   829→            postId={post.id}
+   830→   830→            isAuthenticated={isAuthenticated}
+   831→   831→            onCommentAdded={() => onCommentCountUpdate(post.id, 1)}
+   832→   832→          />
+   833→   833→        )}
+   834→   834→      </CardContent>
+   835→   835→
+   836→   836→      <ReportDialog
+   837→   837→        open={reportOpen}
+   838→   838→        onOpenChange={setReportOpen}
+   839→   839→        postId={post.id}
+   840→   840→        isAuthenticated={isAuthenticated}
+   841→   841→      />
+   842→   842→    </Card>
+   843→   843→  );
+   844→   844→}
+   845→   845→
+   846→   846→// ---------------- Like Button ----------------
+   847→   847→
+   848→   848→interface LikeButtonProps {
+   849→   849→  liked: boolean;
+   850→   850→  count: number;
+   851→   851→  pending: boolean;
+   852→   852→  onClick: () => void;
+   853→   853→}
+   854→   854→
+   855→   855→function LikeButton({ liked, count, pending, onClick }: LikeButtonProps) {
+   856→   856→  return (
+   857→   857→    <Button
+   858→   858→      variant="ghost"
+   859→   859→      size="sm"
+   860→   860→      onClick={onClick}
+   861→   861→      disabled={pending}
+   862→   862→      className={`h-9 px-2.5 group ${
+   863→   863→        liked
+   864→   864→          ? "text-rose-500 hover:text-rose-600"
+   865→   865→          : "text-muted-foreground hover:text-rose-500"
+   866→   866→      }`}
+   867→   867→      aria-label={liked ? "Unlike post" : "Like post"}
+   868→   868→      aria-pressed={liked}
+   869→   869→    >
+   870→   870→      {pending ? (
+   871→   871→        <Loader2 className="h-4 w-4 animate-spin" />
+   872→   872→      ) : (
+   873→   873→        <Heart
+   874→   874→          className={`h-4 w-4 transition-transform group-active:scale-90 ${
+   875→   875→            liked ? "fill-current" : ""
+   876→   876→          }`}
+   877→   877→        />
+   878→   878→      )}
+   879→   879→      <span className="text-xs font-medium tabular-nums">{count}</span>
+   880→   880→    </Button>
+   881→   881→  );
+   882→   882→}
+   883→   883→
+   884→   884→// ---------------- Post Images ----------------
+   885→   885→
+   886→   886→interface PostImagesProps {
+   887→   887→  images: PostImage[];
+   888→   888→}
+   889→   889→
+   890→   890→function PostImages({ images }: PostImagesProps) {
+   891→   891→  const sorted = useMemo(
+   892→   892→    () => [...images].sort((a, b) => a.position - b.position),
+   893→   893→    [images]
+   894→   894→  );
+   895→   895→
+   896→   896→  if (sorted.length === 0) return null;
+   897→   897→
+   898→   898→  // Single image — compact square thumbnail (NOT full-width)
+   899→   899→  if (sorted.length === 1) {
+   900→   900→    const img = sorted[0];
+   901→   901→    return (
+   902→   902→      <div className="mt-3 flex flex-wrap gap-2">
+   903→   903→        <div className="group relative w-44 h-44 sm:w-52 sm:h-52 rounded-lg sm:rounded-xl overflow-hidden bg-muted ring-1 ring-border/60 shadow-sm cursor-pointer transition-transform duration-200 hover:scale-105">
+   904→   904→          <img
+   905→   905→            src={img.imageUrl}
+   906→   906→            alt={img.altText || "Community post image"}
+   907→   907→            className="w-full h-full object-cover"
+   908→   908→            loading="lazy"
+   909→   909→          />
+   910→   910→          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/40 group-hover:opacity-100">
+   911→   911→            <Maximize2 className="h-5 w-5 text-white drop-shadow" />
+   912→   912→          </div>
+   913→   913→        </div>
+   914→   914→      </div>
+   915→   915→    );
+   916→   916→  }
+   917→   917→
+   918→   918→  // Multiple images — small square thumbnails in a wrap
+   919→   919→  return (
+   920→   920→    <div className="mt-3 flex flex-wrap gap-2">
+   921→   921→      {sorted.map((img) => (
+   922→   922→        <div
+   923→   923→          key={img.id}
+   924→   924→          className="group relative w-28 h-28 sm:w-32 sm:h-32 rounded-lg sm:rounded-xl overflow-hidden bg-muted ring-1 ring-border/60 shadow-sm cursor-pointer transition-transform duration-200 hover:scale-105"
+   925→   925→        >
+   926→   926→          <img
+   927→   927→            src={img.imageUrl}
+   928→   928→            alt={img.altText || "Community post image"}
+   929→   929→            className="w-full h-full object-cover"
+   930→   930→            loading="lazy"
+   931→   931→          />
+   932→   932→          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/40 group-hover:opacity-100">
+   933→   933→            <Maximize2 className="h-5 w-5 text-white drop-shadow" />
+   934→   934→          </div>
+   935→   935→        </div>
+   936→   936→      ))}
+   937→   937→    </div>
+   938→   938→  );
+   939→   939→}
+   940→   940→
+   941→   941→// ---------------- Comments Section ----------------
+   942→   942→
+   943→   943→interface CommentsSectionProps {
+   944→   944→  postId: string;
+   945→   945→  isAuthenticated: boolean;
+   946→   946→  onCommentAdded: () => void;
+   947→   947→}
+   948→   948→
+   949→   949→function CommentsSection({
+   950→   950→  postId,
+   951→   951→  isAuthenticated,
+   952→   952→  onCommentAdded,
+   953→   953→}: CommentsSectionProps) {
+   954→   954→  const [comments, setComments] = useState<Comment[]>([]);
+   955→   955→  const [loading, setLoading] = useState(true);
+   956→   956→  const [error, setError] = useState<string | null>(null);
+   957→   957→  const [newComment, setNewComment] = useState("");
+   958→   958→  const [submitting, setSubmitting] = useState(false);
+   959→   959→  const [retryNonce, setRetryNonce] = useState(0);
+   960→   960→  const loadedRef = useRef(false);
+   961→   961→
+   962→   962→  useEffect(() => {
+   963→   963→    if (loadedRef.current) return;
+   964→   964→    loadedRef.current = true;
+   965→   965→    let cancelled = false;
+   966→   966→
+   967→   967→    (async () => {
+   968→   968→      setLoading(true);
+   969→   969→      setError(null);
+   970→   970→      try {
+   971→   971→        const res = await fetch(`/api/community/posts/${postId}/comments`, {
+   972→   972→          cache: "no-store",
+   973→   973→        });
+   974→   974→        if (!res.ok) throw new Error("Failed to load comments");
+   975→   975→        const data = (await res.json()) as Comment[];
+   976→   976→        if (!cancelled) setComments(data);
+   977→   977→      } catch (err) {
+   978→   978→        console.error("[CommentsSection] load", err);
+   979→   979→        if (!cancelled) setError("Could not load comments.");
+   980→   980→      } finally {
+   981→   981→        if (!cancelled) setLoading(false);
+   982→   982→      }
+   983→   983→    })();
+   984→   984→
+   985→   985→    return () => {
+   986→   986→      cancelled = true;
+   987→   987→    };
+   988→   988→     
+   989→   989→  }, [postId, retryNonce]);
+   990→   990→
+   991→   991→  const handleRetry = () => {
+   992→   992→    loadedRef.current = false;
+   993→   993→    setRetryNonce((n) => n + 1);
+   994→   994→  };
+   995→   995→
+   996→   996→  const handleAddComment = async (parentId?: string, text?: string) => {
+   997→   997→    const contentText = (text ?? newComment).trim();
+   998→   998→    if (!isAuthenticated) {
+   999→   999→      toast.error("Please sign in to comment");
+  1000→  1000→      navigateTo("login");
+  1001→  1001→      return;
+  1002→  1002→    }
+  1003→  1003→    if (!contentText) return;
+  1004→  1004→    if (contentText.length > MAX_COMMENT) {
+  1005→  1005→      toast.error(`Comment is too long (max ${MAX_COMMENT} characters).`);
+  1006→  1006→      return;
+  1007→  1007→    }
+  1008→  1008→
+  1009→  1009→    setSubmitting(true);
+  1010→  1010→    try {
+  1011→  1011→      const res = await fetch(`/api/community/posts/${postId}/comments`, {
+  1012→  1012→        method: "POST",
+  1013→  1013→        headers: { "Content-Type": "application/json" },
+  1014→  1014→        body: JSON.stringify({
+  1015→  1015→          content: contentText,
+  1016→  1016→          parentId: parentId || undefined,
+  1017→  1017→        }),
+  1018→  1018→      });
+  1019→  1019→      const data = await res.json();
+  1020→  1020→      if (!res.ok) throw new Error(data?.error || "Failed to add comment");
+  1021→  1021→
+  1022→  1022→      if (data.message) {
+  1023→  1023→        toast.info(data.message);
+  1024→  1024→      }
+  1025→  1025→
+  1026→  1026→      // Add the new comment to local state
+  1027→  1027→      const newEntry: Comment = {
+  1028→  1028→        id: data.id,
+  1029→  1029→        content: data.content,
+  1030→  1030→        createdAt: data.createdAt,
+  1031→  1031→        isBot: data.isBot ?? data.author?.isBot ?? false,
+  1032→  1032→        likeCount: data.likeCount ?? 0,
+  1033→  1033→        hasLiked: false,
+  1034→  1034→        author: data.author,
+  1035→  1035→        replies: [],
+  1036→  1036→      };
+  1037→  1037→
+  1038→  1038→      if (parentId) {
+  1039→  1039→        // Add as reply
+  1040→  1040→        setComments((prev) =>
+  1041→  1041→          prev.map((c) =>
+  1042→  1042→            c.id === parentId
+  1043→  1043→              ? { ...c, replies: [...c.replies, newEntry] }
+  1044→  1044→              : c
+  1045→  1045→          )
+  1046→  1046→        );
+  1047→  1047→      } else {
+  1048→  1048→        setComments((prev) => [...prev, newEntry]);
+  1049→  1049→      }
+  1050→  1050→
+  1051→  1051→      if (!parentId) setNewComment("");
+  1052→  1052→      onCommentAdded();
+  1053→  1053→    } catch (err) {
+  1054→  1054→      const msg =
+  1055→  1055→        err instanceof Error ? err.message : "Failed to add comment";
+  1056→  1056→      toast.error(msg);
+  1057→  1057→    } finally {
+  1058→  1058→      setSubmitting(false);
+  1059→  1059→    }
+  1060→  1060→  };
+  1061→  1061→
+  1062→  1062→  const handleCommentLikeUpdate = useCallback(
+  1063→  1063→    (commentId: string, liked: boolean, likeCount: number) => {
+  1064→  1064→      const updateInList = (list: Comment[]): Comment[] =>
+  1065→  1065→        list.map((c) => {
+  1066→  1066→          if (c.id === commentId) {
+  1067→  1067→            return { ...c, hasLiked: liked, likeCount };
+  1068→  1068→          }
+  1069→  1069→          if (c.replies.length > 0) {
+  1070→  1070→            return { ...c, replies: updateInList(c.replies) };
+  1071→  1071→          }
+  1072→  1072→          return c;
+  1073→  1073→        });
+  1074→  1074→      setComments((prev) => updateInList(prev));
+  1075→  1075→    },
+  1076→  1076→    []
+  1077→  1077→  );
+  1078→  1078→
+  1079→  1079→  return (
+  1080→  1080→    <div className="mt-3 pt-3 border-t border-border/70 space-y-3">
+  1081→  1081→      {loading ? (
+  1082→  1082→        <div className="space-y-3">
+  1083→  1083→          {[0, 1].map((i) => (
+  1084→  1084→            <div key={i} className="flex gap-2.5">
+  1085→  1085→              <Skeleton className="h-8 w-8 rounded-full shrink-0" />
+  1086→  1086→              <div className="flex-1 space-y-1.5">
+  1087→  1087→                <Skeleton className="h-3 w-24" />
+  1088→  1088→                <Skeleton className="h-3 w-full" />
+  1089→  1089→              </div>
+  1090→  1090→            </div>
+  1091→  1091→          ))}
+  1092→  1092→        </div>
+  1093→  1093→      ) : error ? (
+  1094→  1094→        <div className="text-center py-3">
+  1095→  1095→          <p className="text-xs text-muted-foreground">{error}</p>
+  1096→  1096→          <Button
+  1097→  1097→            variant="ghost"
+  1098→  1098→            size="sm"
+  1099→  1099→            className="mt-1 h-8 text-xs"
+  1100→  1100→            onClick={handleRetry}
+  1101→  1101→          >
+  1102→  1102→            <RefreshCw className="h-3 w-3 mr-1" />
+  1103→  1103→            Retry
+  1104→  1104→          </Button>
+  1105→  1105→        </div>
+  1106→  1106→      ) : comments.length === 0 ? (
+  1107→  1107→        <p className="text-xs text-muted-foreground text-center py-2">
+  1108→  1108→          No comments yet. Be the first to share your thoughts.
+  1109→  1109→        </p>
+  1110→  1110→      ) : (
+  1111→  1111→        <div className="space-y-3 max-h-96 overflow-y-auto pr-1 -mr-1 community-scroll">
+  1112→  1112→          {comments.map((comment) => (
+  1113→  1113→            <CommentItem
+  1114→  1114→              key={comment.id}
+  1115→  1115→              comment={comment}
+  1116→  1116→              postId={postId}
+  1117→  1117→              isAuthenticated={isAuthenticated}
+  1118→  1118→              onLikeUpdate={handleCommentLikeUpdate}
+  1119→  1119→              onReply={(text) => handleAddComment(comment.id, text)}
+  1120→  1120→              submitting={submitting}
+  1121→  1121→            />
+  1122→  1122→          ))}
+  1123→  1123→        </div>
+  1124→  1124→      )}
+  1125→  1125→
+  1126→  1126→      {/* Comment input */}
+  1127→  1127→      <div className="flex gap-2 items-start pt-1">
+  1128→  1128→        <CommentInput
+  1129→  1129→          value={newComment}
+  1130→  1130→          onChange={setNewComment}
+  1131→  1131→          onSubmit={() => handleAddComment()}
+  1132→  1132→          disabled={submitting}
+  1133→  1133→          isAuthenticated={isAuthenticated}
+  1134→  1134→          placeholder="Write a comment…"
+  1135→  1135→        />
+  1136→  1136→      </div>
+  1137→  1137→    </div>
+  1138→  1138→  );
+  1139→  1139→}
+  1140→  1140→
+  1141→  1141→// ---------------- Comment Input ----------------
+  1142→  1142→
+  1143→  1143→interface CommentInputProps {
+  1144→  1144→  value: string;
+  1145→  1145→  onChange: (v: string) => void;
+  1146→  1146→  onSubmit: () => void;
+  1147→  1147→  disabled?: boolean;
+  1148→  1148→  isAuthenticated: boolean;
+  1149→  1149→  placeholder?: string;
+  1150→  1150→  autoFocus?: boolean;
+  1151→  1151→}
+  1152→  1152→
+  1153→  1153→function CommentInput({
+  1154→  1154→  value,
+  1155→  1155→  onChange,
+  1156→  1156→  onSubmit,
+  1157→  1157→  disabled,
+  1158→  1158→  isAuthenticated,
+  1159→  1159→  placeholder,
+  1160→  1160→  autoFocus,
+  1161→  1161→}: CommentInputProps) {
+  1162→  1162→  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+  1163→  1163→    if (e.key === "Enter" && !e.shiftKey) {
+  1164→  1164→      e.preventDefault();
+  1165→  1165→      if (isAuthenticated && value.trim()) onSubmit();
+  1166→  1166→    }
+  1167→  1167→  };
+  1168→  1168→
+  1169→  1169→  return (
+  1170→  1170→    <div className="flex items-end gap-2 w-full">
+  1171→  1171→      <Textarea
+  1172→  1172→        value={value}
+  1173→  1173→        onChange={(e) => onChange(e.target.value)}
+  1174→  1174→        onKeyDown={handleKeyDown}
+  1175→  1175→        placeholder={placeholder || "Write a comment…"}
+  1176→  1176→        disabled={disabled}
+  1177→  1177→        autoFocus={autoFocus}
+  1178→  1178→        rows={1}
+  1179→  1179→        maxLength={MAX_COMMENT}
+  1180→  1180→        aria-label={placeholder || "Comment input"}
+  1181→  1181→        className="min-h-[40px] max-h-32 resize-none bg-muted/40 border-0 focus-visible:bg-background focus-visible:ring-1 text-sm py-2"
+  1182→  1182→      />
+  1183→  1183→      <Button
+  1184→  1184→        size="icon"
+  1185→  1185→        onClick={onSubmit}
+  1186→  1186→        disabled={disabled || !value.trim() || !isAuthenticated}
+  1187→  1187→        className="h-9 w-9 shrink-0"
+  1188→  1188→        aria-label="Send comment"
+  1189→  1189→      >
+  1190→  1190→        <Send className="h-4 w-4" />
+  1191→  1191→      </Button>
+  1192→  1192→    </div>
+  1193→  1193→  );
+  1194→  1194→}
+  1195→  1195→
+  1196→  1196→// ---------------- Comment Item (recursive) ----------------
+  1197→  1197→
+  1198→  1198→interface CommentItemProps {
+  1199→  1199→  comment: Comment;
+  1200→  1200→  postId: string;
+  1201→  1201→  isAuthenticated: boolean;
+  1202→  1202→  onLikeUpdate: (commentId: string, liked: boolean, likeCount: number) => void;
+  1203→  1203→  onReply: (text: string) => void;
+  1204→  1204→  submitting: boolean;
+  1205→  1205→  isReply?: boolean;
+  1206→  1206→}
+  1207→  1207→
+  1208→  1208→function CommentItem({
+  1209→  1209→  comment,
+  1210→  1210→  postId,
+  1211→  1211→  isAuthenticated,
+  1212→  1212→  onLikeUpdate,
+  1213→  1213→  onReply,
+  1214→  1214→  submitting,
+  1215→  1215→  isReply = false,
+  1216→  1216→}: CommentItemProps) {
+  1217→  1217→  const [showReplyInput, setShowReplyInput] = useState(false);
+  1218→  1218→  const [replyText, setReplyText] = useState("");
+  1219→  1219→  const [likePending, setLikePending] = useState(false);
+  1220→  1220→
+  1221→  1221→  const handleLike = async () => {
+  1222→  1222→    if (!isAuthenticated) {
+  1223→  1223→      toast.error("Please sign in to like comments");
+  1224→  1224→      navigateTo("login");
+  1225→  1225→      return;
+  1226→  1226→    }
+  1227→  1227→    if (likePending) return;
+  1228→  1228→
+  1229→  1229→    const newLiked = !comment.hasLiked;
+  1230→  1230→    const newCount = newLiked
+  1231→  1231→      ? comment.likeCount + 1
+  1232→  1232→      : Math.max(0, comment.likeCount - 1);
+  1233→  1233→    onLikeUpdate(comment.id, newLiked, newCount);
+  1234→  1234→    setLikePending(true);
+  1235→  1235→
+  1236→  1236→    try {
+  1237→  1237→      const res = await fetch(`/api/community/comments/${comment.id}/like`, {
+  1238→  1238→        method: "POST",
+  1239→  1239→      });
+  1240→  1240→      if (!res.ok) throw new Error("Failed to toggle like");
+  1241→  1241→      const data = await res.json();
+  1242→  1242→      onLikeUpdate(comment.id, data.liked, data.likeCount);
+  1243→  1243→    } catch (err) {
+  1244→  1244→      onLikeUpdate(comment.id, comment.hasLiked, comment.likeCount);
+  1245→  1245→      toast.error("Could not update like.");
+  1246→  1246→    } finally {
+  1247→  1247→      setLikePending(false);
+  1248→  1248→    }
+  1249→  1249→  };
+  1250→  1250→
+  1251→  1251→  const handleReply = () => {
+  1252→  1252→    const text = replyText.trim();
+  1253→  1253→    if (!text) return;
+  1254→  1254→    onReply(text);
+  1255→  1255→    setReplyText("");
+  1256→  1256→    setShowReplyInput(false);
+  1257→  1257→  };
+  1258→  1258→
+  1259→  1259→  return (
+  1260→  1260→    <div className={`flex gap-2.5 ${isReply ? "ml-9 sm:ml-11" : ""}`}>
+  1261→  1261→      <Avatar className="h-8 w-8 sm:h-9 sm:w-9 shrink-0">
+  1262→  1262→        {comment.author.image ? (
+  1263→  1263→          <AvatarImage src={comment.author.image} alt={comment.author.name} />
+  1264→  1264→        ) : null}
+  1265→  1265→        <AvatarFallback
+  1266→  1266→          className={`text-xs ${getAvatarColor(comment.author.name)}`}
+  1267→  1267→        >
+  1268→  1268→          {generateAvatar(comment.author.name)}
+  1269→  1269→        </AvatarFallback>
+  1270→  1270→      </Avatar>
+  1271→  1271→
+  1272→  1272→      <div className="flex-1 min-w-0">
+  1273→  1273→        <div className="flex items-center gap-1.5 flex-wrap">
+  1274→  1274→          <span className="text-sm font-medium truncate">
+  1275→  1275→            {comment.author.name}
+  1276→  1276→          </span>
+  1277→  1277→          {comment.author.isBot || comment.isBot ? (
+  1278→  1278→            <Badge
+  1279→  1279→              variant="secondary"
+  1280→  1280→              className="bg-primary/10 text-primary gap-0.5 px-1 py-0 text-[9px]"
+  1281→  1281→            >
+  1282→  1282→              <BadgeCheck className="h-2.5 w-2.5" />
+  1283→  1283→              Member
+  1284→  1284→            </Badge>
+  1285→  1285→          ) : null}
+  1286→  1286→          <span className="text-[11px] text-muted-foreground">
+  1287→  1287→            {timeAgo(comment.createdAt)}
+  1288→  1288→          </span>
+  1289→  1289→        </div>
+  1290→  1290→
+  1291→  1291→        <p className="text-sm leading-relaxed mt-0.5 whitespace-pre-wrap break-words">
+  1292→  1292→          {comment.content}
+  1293→  1293→        </p>
+  1294→  1294→
+  1295→  1295→        <div className="flex items-center gap-3 mt-1">
+  1296→  1296→          <button
+  1297→  1297→            type="button"
+  1298→  1298→            onClick={handleLike}
+  1299→  1299→            disabled={likePending}
+  1300→  1300→            className={`inline-flex items-center gap-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+  1301→  1301→              comment.hasLiked
+  1302→  1302→                ? "text-rose-500 hover:text-rose-600"
+  1303→  1303→                : "text-muted-foreground hover:text-rose-500"
+  1304→  1304→            }`}
+  1305→  1305→            aria-label={comment.hasLiked ? "Unlike comment" : "Like comment"}
+  1306→  1306→            aria-pressed={comment.hasLiked}
+  1307→  1307→          >
+  1308→  1308→            {likePending ? (
+  1309→  1309→              <Loader2 className="h-3 w-3 animate-spin" />
+  1310→  1310→            ) : (
+  1311→  1311→              <Heart
+  1312→  1312→                className={`h-3 w-3 ${comment.hasLiked ? "fill-current" : ""}`}
+  1313→  1313→              />
+  1314→  1314→            )}
+  1315→  1315→            {comment.likeCount > 0 && (
+  1316→  1316→              <span className="tabular-nums">{comment.likeCount}</span>
+  1317→  1317→            )}
+  1318→  1318→          </button>
+  1319→  1319→
+  1320→  1320→          {!isReply && (
+  1321→  1321→            <button
+  1322→  1322→              type="button"
+  1323→  1323→              onClick={() => setShowReplyInput((p) => !p)}
+  1324→  1324→              className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+  1325→  1325→            >
+  1326→  1326→              <CornerDownRight className="h-3 w-3" />
+  1327→  1327→              Reply
+  1328→  1328→            </button>
+  1329→  1329→          )}
+  1330→  1330→        </div>
+  1331→  1331→
+  1332→  1332→        {showReplyInput && (
+  1333→  1333→          <div className="mt-2">
+  1334→  1334→            <CommentInput
+  1335→  1335→              value={replyText}
+  1336→  1336→              onChange={setReplyText}
+  1337→  1337→              onSubmit={handleReply}
+  1338→  1338→              disabled={submitting}
+  1339→  1339→              isAuthenticated={isAuthenticated}
+  1340→  1340→              placeholder={`Reply to ${comment.author.name}…`}
+  1341→  1341→              autoFocus
+  1342→  1342→            />
+  1343→  1343→          </div>
+  1344→  1344→        )}
+  1345→  1345→
+  1346→  1346→        {/* Nested replies */}
+  1347→  1347→        {comment.replies && comment.replies.length > 0 && (
+  1348→  1348→          <div className="mt-3 space-y-3">
+  1349→  1349→            {comment.replies.map((reply) => (
+  1350→  1350→              <CommentItem
+  1351→  1351→                key={reply.id}
+  1352→  1352→                comment={reply}
+  1353→  1353→                postId={postId}
+  1354→  1354→                isAuthenticated={isAuthenticated}
+  1355→  1355→                onLikeUpdate={onLikeUpdate}
+  1356→  1356→                onReply={() => {
+  1357→  1357→                  /* Replies-of-replies not supported by API; ignore */
+  1358→  1358→                }}
+  1359→  1359→                submitting={submitting}
+  1360→  1360→                isReply
+  1361→  1361→              />
+  1362→  1362→            ))}
+  1363→  1363→          </div>
+  1364→  1364→        )}
+  1365→  1365→      </div>
+  1366→  1366→    </div>
+  1367→  1367→  );
+  1368→  1368→}
+  1369→  1369→
+  1370→  1370→// ---------------- Report Dialog ----------------
+  1371→  1371→
+  1372→  1372→interface ReportDialogProps {
+  1373→  1373→  open: boolean;
+  1374→  1374→  onOpenChange: (open: boolean) => void;
+  1375→  1375→  postId: string;
+  1376→  1376→  isAuthenticated: boolean;
+  1377→  1377→}
+  1378→  1378→
+  1379→  1379→function ReportDialog({
+  1380→  1380→  open,
+  1381→  1381→  onOpenChange,
+  1382→  1382→  postId,
+  1383→  1383→  isAuthenticated,
+  1384→  1384→}: ReportDialogProps) {
+  1385→  1385→  const [reason, setReason] = useState<string>("");
+  1386→  1386→  const [description, setDescription] = useState("");
+  1387→  1387→  const [submitting, setSubmitting] = useState(false);
+  1388→  1388→
+  1389→  1389→  const reset = () => {
+  1390→  1390→    setReason("");
+  1391→  1391→    setDescription("");
+  1392→  1392→  };
+  1393→  1393→
+  1394→  1394→  const handleSubmit = async () => {
+  1395→  1395→    if (!isAuthenticated) {
+  1396→  1396→      toast.error("Please sign in to report");
+  1397→  1397→      navigateTo("login");
+  1398→  1398→      onOpenChange(false);
+  1399→  1399→      return;
+  1400→  1400→    }
+  1401→  1401→    if (!reason) {
+  1402→  1402→      toast.error("Please select a reason for reporting.");
+  1403→  1403→      return;
+  1404→  1404→    }
+  1405→  1405→
+  1406→  1406→    setSubmitting(true);
+  1407→  1407→    try {
+  1408→  1408→      const res = await fetch(`/api/community/posts/${postId}/report`, {
+  1409→  1409→        method: "POST",
+  1410→  1410→        headers: { "Content-Type": "application/json" },
+  1411→  1411→        body: JSON.stringify({
+  1412→  1412→          reason,
+  1413→  1413→          description: description.trim() || undefined,
+  1414→  1414→        }),
+  1415→  1415→      });
+  1416→  1416→      const data = await res.json();
+  1417→  1417→      if (!res.ok) throw new Error(data?.error || "Failed to submit report");
+  1418→  1418→      toast.success(data.message || "Report submitted. Thank you.");
+  1419→  1419→      reset();
+  1420→  1420→      onOpenChange(false);
+  1421→  1421→    } catch (err) {
+  1422→  1422→      const msg =
+  1423→  1423→        err instanceof Error ? err.message : "Failed to submit report";
+  1424→  1424→      toast.error(msg);
+  1425→  1425→    } finally {
+  1426→  1426→      setSubmitting(false);
+  1427→  1427→    }
+  1428→  1428→  };
+  1429→  1429→
+  1430→  1430→  return (
+  1431→  1431→    <Dialog
+  1432→  1432→      open={open}
+  1433→  1433→      onOpenChange={(v) => {
+  1434→  1434→        if (!submitting) {
+  1435→  1435→          onOpenChange(v);
+  1436→  1436→          if (!v) reset();
+  1437→  1437→        }
+  1438→  1438→      }}
+  1439→  1439→    >
+  1440→  1440→      <DialogContent className="sm:max-w-md">
+  1441→  1441→        <DialogHeader>
+  1442→  1442→          <DialogTitle className="flex items-center gap-2">
+  1443→  1443→            <Flag className="h-5 w-5 text-amber-500" />
+  1444→  1444→            Report this post
+  1445→  1445→          </DialogTitle>
+  1446→  1446→          <DialogDescription>
+  1447→  1447→            Help us keep the community safe. Reports are reviewed by our
+  1448→  1448→            moderation team.
+  1449→  1449→          </DialogDescription>
+  1450→  1450→        </DialogHeader>
+  1451→  1451→
+  1452→  1452→        <div className="space-y-3">
+  1453→  1453→          <div className="space-y-2">
+  1454→  1454→            <label className="text-sm font-medium">Reason</label>
+  1455→  1455→            <div className="grid gap-1.5">
+  1456→  1456→              {REPORT_REASONS.map((r) => (
+  1457→  1457→                <label
+  1458→  1458→                  key={r}
+  1459→  1459→                  className={`flex items-center gap-2.5 rounded-md border px-3 py-2 text-sm cursor-pointer transition-colors ${
+  1460→  1460→                    reason === r
+  1461→  1461→                      ? "border-primary bg-primary/5 text-foreground"
+  1462→  1462→                      : "border-border hover:bg-accent"
+  1463→  1463→                  }`}
+  1464→  1464→                >
+  1465→  1465→                  <input
+  1466→  1466→                    type="radio"
+  1467→  1467→                    name="report-reason"
+  1468→  1468→                    value={r}
+  1469→  1469→                    checked={reason === r}
+  1470→  1470→                    onChange={() => setReason(r)}
+  1471→  1471→                    className="accent-primary"
+  1472→  1472→                  />
+  1473→  1473→                  <span>{r}</span>
+  1474→  1474→                </label>
+  1475→  1475→              ))}
+  1476→  1476→            </div>
+  1477→  1477→          </div>
+  1478→  1478→
+  1479→  1479→          <div className="space-y-2">
+  1480→  1480→            <label className="text-sm font-medium">
+  1481→  1481→              Additional details{" "}
+  1482→  1482→              <span className="text-muted-foreground font-normal">(optional)</span>
+  1483→  1483→            </label>
+  1484→  1484→            <Textarea
+  1485→  1485→              value={description}
+  1486→  1486→              onChange={(e) => setDescription(e.target.value)}
+  1487→  1487→              placeholder="Provide more context about the issue…"
+  1488→  1488→              rows={3}
+  1489→  1489→              maxLength={500}
+  1490→  1490→              className="resize-none"
+  1491→  1491→            />
+  1492→  1492→          </div>
+  1493→  1493→        </div>
+  1494→  1494→
+  1495→  1495→        <DialogFooter className="gap-2">
+  1496→  1496→          <Button
+  1497→  1497→            variant="outline"
+  1498→  1498→            onClick={() => {
+  1499→  1499→              reset();
+  1500→  1500→              onOpenChange(false);
+  1501→  1501→            }}
+  1502→  1502→            disabled={submitting}
+  1503→  1503→          >
+  1504→  1504→            Cancel
+  1505→  1505→          </Button>
+  1506→  1506→          <Button
+  1507→  1507→            variant="default"
+  1508→  1508→            onClick={handleSubmit}
+  1509→  1509→            disabled={submitting || !reason}
+  1510→  1510→            className="bg-amber-500 hover:bg-amber-600 text-white"
+  1511→  1511→          >
+  1512→  1512→            {submitting ? (
+  1513→  1513→              <>
+  1514→  1514→                <Loader2 className="h-4 w-4 animate-spin" />
+  1515→  1515→                Submitting…
+  1516→  1516→              </>
+  1517→  1517→            ) : (
+  1518→  1518→              <>
+  1519→  1519→                <Flag className="h-4 w-4" />
+  1520→  1520→                Submit report
+  1521→  1521→              </>
+  1522→  1522→            )}
+  1523→  1523→          </Button>
+  1524→  1524→        </DialogFooter>
+  1525→  1525→      </DialogContent>
+  1526→  1526→    </Dialog>
+  1527→  1527→  );
+  1528→  1528→}
+  1529→  1529→
+  1530→  1530→// ---------------- States ----------------
+  1531→  1531→
+  1532→  1532→function FeedSkeleton() {
+  1533→  1533→  return (
+  1534→  1534→    <div className="space-y-4">
+  1535→  1535→      {Array.from({ length: 3 }).map((_, i) => (
+  1536→  1536→        <Card key={i}>
+  1537→  1537→          <CardContent className="p-4 sm:p-5">
+  1538→  1538→            <div className="flex items-center gap-3">
+  1539→  1539→              <Skeleton className="h-10 w-10 sm:h-11 sm:w-11 rounded-full" />
+  1540→  1540→              <div className="flex-1 space-y-2">
+  1541→  1541→                <Skeleton className="h-3 w-32" />
+  1542→  1542→                <Skeleton className="h-2.5 w-20" />
+  1543→  1543→              </div>
+  1544→  1544→              <Skeleton className="h-8 w-8 rounded-md" />
+  1545→  1545→            </div>
+  1546→  1546→            <div className="mt-3 space-y-2">
+  1547→  1547→              <Skeleton className="h-3 w-full" />
+  1548→  1548→              <Skeleton className="h-3 w-4/5" />
+  1549→  1549→            </div>
+  1550→  1550→            <Skeleton className="h-48 w-full mt-3 rounded-md" />
+  1551→  1551→            <div className="flex gap-3 mt-3 pt-3 border-t border-border/70">
+  1552→  1552→              <Skeleton className="h-7 w-16" />
+  1553→  1553→              <Skeleton className="h-7 w-16" />
+  1554→  1554→            </div>
+  1555→  1555→          </CardContent>
+  1556→  1556→        </Card>
+  1557→  1557→      ))}
+  1558→  1558→    </div>
+  1559→  1559→  );
+  1560→  1560→}
+  1561→  1561→
+  1562→  1562→function EmptyState() {
+  1563→  1563→  return (
+  1564→  1564→    <Card className="border-dashed">
+  1565→  1565→      <CardContent className="p-8 sm:p-12 text-center">
+  1566→  1566→        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
+  1567→  1567→          <MessageCircle className="h-7 w-7" />
+  1568→  1568→        </div>
+  1569→  1569→        <h3 className="font-semibold text-base sm:text-lg mb-1">
+  1570→  1570→          No posts yet
+  1571→  1571→        </h3>
+  1572→  1572→        <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+  1573→  1573→          Be the first to share your experience with the community. Your story
+  1574→  1574→          could inspire another worker today.
+  1575→  1575→        </p>
+  1576→  1576→      </CardContent>
+  1577→  1577→    </Card>
+  1578→  1578→  );
+  1579→  1579→}
+  1580→  1580→
+  1581→  1581→function ErrorState({
+  1582→  1582→  message,
+  1583→  1583→  onRetry,
+  1584→  1584→}: {
+  1585→  1585→  message: string;
+  1586→  1586→  onRetry: () => void;
+  1587→  1587→}) {
+  1588→  1588→  return (
+  1589→  1589→    <Card className="border-destructive/30 bg-destructive/5">
+  1590→  1590→      <CardContent className="p-8 sm:p-10 text-center">
+  1591→  1591→        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+  1592→  1592→          <X className="h-7 w-7" />
+  1593→  1593→        </div>
+  1594→  1594→        <h3 className="font-semibold text-base sm:text-lg mb-1">
+  1595→  1595→          Something went wrong
+  1596→  1596→        </h3>
+  1597→  1597→        <p className="text-sm text-muted-foreground mb-4">{message}</p>
+  1598→  1598→        <Button onClick={onRetry} variant="outline" size="sm">
+  1599→  1599→          <RefreshCw className="h-4 w-4 mr-1.5" />
+  1600→  1600→          Try again
+  1601→  1601→        </Button>
+  1602→  1602→      </CardContent>
+  1603→  1603→    </Card>
+  1604→  1604→  );
+  1605→  1605→}
+  1606→  1606→

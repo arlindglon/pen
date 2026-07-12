@@ -1,0 +1,532 @@
+// ParcelWork - Trust-building platform for parcel-based home work business
+// Database: SQLite (via Prisma)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// USER SYSTEM
+// ============================================================
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  passwordHash  String
+  role          String   @default("USER") // ADMIN | MODERATOR | USER | BOT
+  image         String?
+  phone         String? @unique
+  address       String?
+  bio           String?
+  district      String?
+  isBanned      Boolean  @default(false)
+  isApproved    Boolean  @default(true) // false for phone-signup users (pending admin approval)
+  isBot         Boolean  @default(false)
+  emailVerified DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  posts          Post[]
+  comments       Comment[]
+  likes          Like[]
+  reportedBy     Report[]       @relation("ReportReporter")
+  notifications  Notification[]
+  activityLogs   ActivityLog[]
+  auditLogs      AuditLog[]     @relation("AuditActor")
+  salaryEntries  SalaryEntry[]
+  moderationLogs ModerationLog[] @relation("ModerationModerator")
+  apiSecrets    ApiSecret[]    @relation("ApiSecretCreator")
+
+  @@index([role])
+  @@index([isBot])
+  @@index([district])
+}
+
+// ============================================================
+// COMMUNITY SYSTEM
+// ============================================================
+
+model Post {
+  id          String    @id @default(cuid())
+  authorId    String
+  content     String
+  status      String    @default("PUBLISHED") // PENDING | PUBLISHED | REJECTED | ARCHIVED
+  isBotPost   Boolean   @default(false)
+  botUserId   String?   // references BotUser if bot-generated
+  likeCount   Int       @default(0)
+  commentCount Int      @default(0)
+  reportCount Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  botUser     BotUser?     @relation("BotPostRelation", fields: [botUserId], references: [id], onDelete: SetNull)
+  images      PostImage[]
+  comments    Comment[]
+  likes       Like[]
+  reports     Report[]    @relation("ReportPost")
+
+  @@index([status])
+  @@index([isBotPost])
+  @@index([createdAt])
+  @@index([authorId])
+}
+
+model PostImage {
+  id        String   @id @default(cuid())
+  postId    String
+  imageUrl  String
+  altText   String?
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  parentId  String?  // for replies
+  content   String
+  isBot     Boolean  @default(false)
+  botUserId String?
+  likeCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  post    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+  likes   Like[]
+
+  @@index([postId])
+  @@index([parentId])
+  @@index([authorId])
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  userId    String
+  postId    String?
+  commentId String?
+  createdAt DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post     Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment  Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@unique([userId, commentId])
+  @@index([postId])
+  @@index([commentId])
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  reporterId  String
+  postId      String?
+  commentId   String?
+  reason      String
+  description String?
+  status      String   @default("PENDING") // PENDING | REVIEWED | RESOLVED
+  createdAt   DateTime @default(now())
+
+  reporter User @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  post     Post? @relation("ReportPost", fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([postId])
+}
+
+// ============================================================
+// BOT USER SYSTEM
+// ============================================================
+
+model BotUser {
+  id            String   @id @default(cuid())
+  name          String
+  image         String?
+  address       String?
+  district      String?
+  salary        Int      @default(0)
+  salaryDate    DateTime?
+  bio           String?
+  geminiPrompt  String   @default("")
+  isActive      Boolean  @default(true)
+  postCount     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bloggerSources BloggerSource[]
+  botPosts       Post[]        @relation("BotPostRelation")
+  cronLogs       CronLog[]
+
+  @@index([isActive])
+  @@index([district])
+}
+
+model BotPrompt {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   // TEXT_POST | PHOTO_POST | AUTO_REPLY | FALLBACK
+  prompt        String
+  temperature   Float    @default(0.8)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([type])
+  @@index([isActive])
+}
+
+// ============================================================
+// BLOGGER IMAGE IMPORT SYSTEM
+// ============================================================
+
+model BloggerSource {
+  id        String   @id @default(cuid())
+  botUserId String
+  url       String
+  title     String?
+  isActive  Boolean  @default(true)
+  lastScrapedAt DateTime?
+  imageCount Int     @default(0)
+  createdAt DateTime @default(now())
+
+  botUser BotUser       @relation(fields: [botUserId], references: [id], onDelete: Cascade)
+  images  BloggerImage[]
+
+  @@index([botUserId])
+  @@index([isActive])
+}
+
+model BloggerImage {
+  id         String   @id @default(cuid())
+  sourceId   String
+  botUserId  String
+  imageUrl   String
+  altText    String?
+  usedStatus Boolean  @default(false)
+  usedInPost String?
+  createdAt  DateTime @default(now())
+  usedAt     DateTime?
+
+  source BloggerSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId])
+  @@index([botUserId])
+  @@index([usedStatus])
+}
+
+// ============================================================
+// VIDEO GALLERY
+// ============================================================
+
+model YoutubeVideo {
+  id          String   @id @default(cuid())
+  url         String
+  videoId     String
+  title       String
+  description String?
+  thumbnail   String
+  category    String?
+  views       Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([isActive])
+  @@index([category])
+}
+
+// ============================================================
+// SALARY MANAGEMENT
+// ============================================================
+
+model SalaryEntry {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  district  String?
+  salary    Int
+  date      DateTime
+  userId    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([date])
+  @@index([district])
+  @@index([isActive])
+}
+
+model SalaryNotification {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  salary    Int
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([isActive])
+}
+
+// ============================================================
+// CONTENT MODERATION
+// ============================================================
+
+model BadWord {
+  id        String   @id @default(cuid())
+  word      String
+  language  String   @default("ANY") // BN | EN | SYMBOL | ANY
+  pattern   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([language])
+  @@index([isActive])
+}
+
+model ModerationLog {
+  id          String   @id @default(cuid())
+  moderatorId String
+  action      String   // APPROVE | REJECT | EDIT | DELETE
+  targetType  String   // POST | COMMENT
+  targetId    String
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  moderator User @relation("ModerationModerator", fields: [moderatorId], references: [id])
+
+  @@index([moderatorId])
+  @@index([targetType])
+  @@index([createdAt])
+}
+
+// ============================================================
+// SITE SETTINGS & AI CONFIG
+// ============================================================
+
+model SiteSetting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+  type  String @default("STRING") // STRING | NUMBER | BOOLEAN | JSON
+
+  @@index([key])
+}
+
+model AiSetting {
+  id              String @id @default(cuid())
+  geminiApiKey    String @default("")
+  api1Key         String @default("")
+  api2Key         String @default("")
+  api3Key         String @default("")
+  api4Key         String @default("")
+  api5Key         String @default("")
+  defaultTemp     Float  @default(0.8)
+  safetyEnabled   Boolean @default(true)
+  maxTokens       Int    @default(1024)
+  textPostPrompt  String @default("")
+  photoPostPrompt String @default("")
+  autoReplyPrompt String @default("")
+  fallbackPrompt  String @default("")
+  replyTone       String @default("supportive")
+  replyMaxLength  Int    @default(150)
+  replyRealUsersEnabled       Boolean @default(true)
+  replyRealUsersPrompt        String  @default("You are replying to a real community member.")
+  replyRealUsersAllowedStyles String  @default("supportive,welcoming,celebratory,encouraging,grateful")
+  replyRealUsersForbiddenStyles String @default("promotional,spammy,salesy,aggressive,off-topic,doubtful")
+  replyRealUsersContext       String  @default("A real person just shared their experience.")
+  replyRealUsersIntervalHours Int     @default(48)
+  replyRealUsersMaxReplies    Int     @default(5)
+  replyAllowedStyles  String @default("supportive,celebratory,curious,experienced,grateful")
+  replyForbiddenStyles String @default("promotional,spammy,aggressive,off-topic,salesy")
+  replyContext        String @default("You are replying to a fellow community member's post.")
+  replyIntervalHours  Int    @default(24)
+  autoReplyEnabled    Boolean @default(true)
+  autoReplyMaxReplies Int    @default(3)
+  isActive        Boolean @default(true)
+  updatedAt       DateTime @updatedAt
+}
+
+// ============================================================
+// NOTIFICATIONS & LOGS
+// ============================================================
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // POST_LIKE | POST_COMMENT | COMMENT_REPLY | SYSTEM
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String?
+  entityId  String?
+  ip        String?
+  userAgent String?
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String?
+  entityId  String?
+  changes   String?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model CronLog {
+  id          String   @id @default(cuid())
+  jobName     String
+  botUserId   String?
+  status      String   @default("SUCCESS")
+  message     String?
+  duration    Int?
+  createdAt   DateTime @default(now())
+
+  botUser BotUser? @relation(fields: [botUserId], references: [id], onDelete: SetNull)
+
+  @@index([jobName])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ApiSecret {
+  id          String    @id @default(cuid())
+  name        String
+  secret      String    @unique
+  apiType     String
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+  createdById String?
+  lastUsedAt  DateTime?
+  useCount    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User? @relation("ApiSecretCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([apiType])
+  @@index([isActive])
+  @@index([secret])
+}
+
+// ============================================================
+// HOME PAGE SECTIONS (reorderable + editable titles/subtitles)
+// ============================================================
+
+model HomeSection {
+  id          String   @id @default(cuid())
+  sectionKey  String   @unique // salary | video | community
+  badgeText   String   @default("")
+  title       String   @default("")
+  subtitle    String   @default("")
+  order       Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([order])
+  @@index([isActive])
+}
+
+// ============================================================
+// CONTACT METHODS (admin-configurable links/numbers)
+// ============================================================
+
+model ContactMethod {
+  id        String   @id @default(cuid())
+  type      String   @unique // WHATSAPP | MESSENGER | TELEGRAM | IMO | FACEBOOK | EMAIL | PHONE
+  label     String   @default("")
+  value     String   @default("") // phone number / username / link
+  href      String   @default("") // full clickable link
+  icon      String   @default("")
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([order])
+  @@index([isActive])
+  @@index([type])
+}
+
+// ============================================================
+// TEAM MEMBERS (About page — admin-customizable)
+// ============================================================
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  name      String
+  role      String
+  bio       String   @default("")
+  image     String?
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([order])
+  @@index([isActive])
+}
+
+// ============================================================
+// TESTIMONIALS / REVIEWS (Home page — admin-customizable)
+// ============================================================
+
+model Testimonial {
+  id        String   @id @default(cuid())
+  name      String
+  role      String   @default("")
+  district  String?
+  content   String
+  rating    Int      @default(5)
+  image     String?
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([order])
+  @@index([isActive])
+}

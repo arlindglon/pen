@@ -1,0 +1,406 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→import { useEffect, useState, useCallback } from "react";
+     4→     4→import { useSession } from "next-auth/react";
+     5→     5→import { toast } from "sonner";
+     6→     6→import {
+     7→     7→  Package, Users, MapPin, TrendingUp, Shield, BadgeCheck,
+     8→     8→  Play, ArrowRight, Wallet, Star, Quote, CheckCircle2, Sparkles,
+     9→     9→  Heart, MessageCircle, Award, Building2, Zap, Gift,
+    10→    10→  Eye, Clock, ChevronRight, HandHeart, Loader2, Plus, Send,
+    11→    11→} from "lucide-react";
+    12→    12→import { Button } from "@/components/ui/button";
+    13→    13→import { Card, CardContent } from "@/components/ui/card";
+    14→    14→import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+    15→    15→import { Badge } from "@/components/ui/badge";
+    16→    16→import { Textarea } from "@/components/ui/textarea";
+    17→    17→import { navigateTo } from "@/lib/store";
+    18→    18→import { formatBDT, formatNumber, timeAgo, generateAvatar, getAvatarColor } from "@/lib/format";
+    19→    19→import { ScrollFloatingButton } from "@/components/shared/scroll-floating-button";
+    20→    20→
+    21→    21→interface Stats {
+    22→    22→  totalWorkers: number; totalParcels: number; totalDistricts: number;
+    23→    23→  communityMembers: number; totalPaid: number; realPostCount: number;
+    24→    24→  realWorkerCount: number; companyName: string; establishedYear: string;
+    25→    25→  homeVideoCount: number; homeSalaryCount: number; homeCommunityCount: number;
+    26→    26→  latestSalaryName: string; latestSalaryAmount: number; latestSalaryDistrict: string;
+    27→    27→}
+    28→    28→interface SalaryEntry { id: string; name: string; address: string; district: string; salary: number; date: string; }
+    29→    29→interface PreviewPost {
+    30→    30→  id: string; content: string; createdAt: string;
+    31→    31→  author: { id: string; name: string; image: string | null; district: string | null; isBot: boolean };
+    32→    32→  images: { imageUrl: string; altText: string | null }[]; likeCount: number; commentCount: number;
+    33→    33→}
+    34→    34→interface VideoPreview { id: string; title: string; thumbnail: string; videoId: string; category: string | null; views: number; }
+    35→    35→
+    36→    36→export function HomeView() {
+    37→    37→  const { data: session } = useSession();
+    38→    38→  const [stats, setStats] = useState<Stats | null>(null);
+    39→    39→  const [salaries, setSalaries] = useState<SalaryEntry[]>([]);
+    40→    40→  const [salaryPage, setSalaryPage] = useState(1);
+    41→    41→  const [salaryHasMore, setSalaryHasMore] = useState(true);
+    42→    42→  const [salaryLoading, setSalaryLoading] = useState(false);
+    43→    43→  const [videos, setVideos] = useState<VideoPreview[]>([]);
+    44→    44→  const [videoPage, setVideoPage] = useState(1);
+    45→    45→  const [videoHasMore, setVideoHasMore] = useState(true);
+    46→    46→  const [videoLoading, setVideoLoading] = useState(false);
+    47→    47→  const [posts, setPosts] = useState<PreviewPost[]>([]);
+    48→    48→  const [communityCursor, setCommunityCursor] = useState<string | null>(null);
+    49→    49→  const [communityHasMore, setCommunityHasMore] = useState(true);
+    50→    50→  const [communityLoading, setCommunityLoading] = useState(false);
+    51→    51→
+    52→    52→  useEffect(() => {
+    53→    53→    (async () => {
+    54→    54→      try {
+    55→    55→        const statsRes = await fetch("/api/stats");
+    56→    56→        const statsData = statsRes.ok ? await statsRes.json() : null;
+    57→    57→        if (statsData) setStats(statsData);
+    58→    58→        const sc = statsData?.homeSalaryCount || 6;
+    59→    59→        const cc = statsData?.homeCommunityCount || 4;
+    60→    60→        const vc = statsData?.homeVideoCount || 3;
+    61→    61→        const [salaryRes, postsRes, videosRes] = await Promise.all([
+    62→    62→          fetch(`/api/salary?limit=${sc}&page=1`),
+    63→    63→          fetch(`/api/community/posts?limit=${cc}`),
+    64→    64→          fetch(`/api/videos?limit=${vc}&page=1`),
+    65→    65→        ]);
+    66→    66→        if (salaryRes.ok) { const d = await salaryRes.json(); setSalaries(d.entries || []); setSalaryHasMore(d.page < d.totalPages); }
+    67→    67→        if (postsRes.ok) { const d = await postsRes.json(); setPosts(d.posts || []); setCommunityCursor(d.nextCursor); setCommunityHasMore(!!d.nextCursor); }
+    68→    68→        if (videosRes.ok) { const d = await videosRes.json(); setVideos(d.videos || []); setVideoHasMore(d.page < d.totalPages); }
+    69→    69→      } catch {}
+    70→    70→    })();
+    71→    71→  }, []);
+    72→    72→
+    73→    73→  const loadMoreSalaries = useCallback(async () => {
+    74→    74→    if (salaryLoading) return;
+    75→    75→    if (!salaryHasMore) { navigateTo(session ? "salary-proof" : "login"); return; }
+    76→    76→    setSalaryLoading(true);
+    77→    77→    try {
+    78→    78→      const np = salaryPage + 1;
+    79→    79→      const res = await fetch(`/api/salary?limit=${stats?.homeSalaryCount || 6}&page=${np}`);
+    80→    80→      if (res.ok) { const d = await res.json(); setSalaries(p => [...p, ...(d.entries || [])]); setSalaryPage(np); setSalaryHasMore(d.page < d.totalPages); }
+    81→    81→    } catch {} finally { setSalaryLoading(false); }
+    82→    82→  }, [salaryLoading, salaryHasMore, salaryPage, stats, session]);
+    83→    83→
+    84→    84→  const loadMoreVideos = useCallback(async () => {
+    85→    85→    if (videoLoading) return;
+    86→    86→    if (!videoHasMore) { navigateTo(session ? "video-proof" : "login"); return; }
+    87→    87→    setVideoLoading(true);
+    88→    88→    try {
+    89→    89→      const np = videoPage + 1;
+    90→    90→      const res = await fetch(`/api/videos?limit=${stats?.homeVideoCount || 3}&page=${np}`);
+    91→    91→      if (res.ok) { const d = await res.json(); setVideos(p => [...p, ...(d.videos || [])]); setVideoPage(np); setVideoHasMore(d.page < d.totalPages); }
+    92→    92→    } catch {} finally { setVideoLoading(false); }
+    93→    93→  }, [videoLoading, videoHasMore, videoPage, stats, session]);
+    94→    94→
+    95→    95→  const loadMorePosts = useCallback(async () => {
+    96→    96→    if (communityLoading) return;
+    97→    97→    if (!communityHasMore) { navigateTo(session ? "community" : "login"); return; }
+    98→    98→    setCommunityLoading(true);
+    99→    99→    try {
+   100→   100→      const res = await fetch(`/api/community/posts?limit=${stats?.homeCommunityCount || 4}${communityCursor ? `&cursor=${communityCursor}` : ""}`);
+   101→   101→      if (res.ok) { const d = await res.json(); setPosts(p => [...p, ...(d.posts || [])]); setCommunityCursor(d.nextCursor); setCommunityHasMore(!!d.nextCursor); }
+   102→   102→    } catch {} finally { setCommunityLoading(false); }
+   103→   103→  }, [communityLoading, communityHasMore, communityCursor, stats, session]);
+   104→   104→
+   105→   105→  const handleLike = () => { if (!session) { toast.error("❤️ লাইক করতে রেজিস্টার/লগইন করুন — ২ সেকেন্ডে ফ্রি!"); setTimeout(() => navigateTo("login"), 2000); } };
+   106→   106→  const handleComment = () => { if (!session) { toast.error("💬 কমেন্ট করতে রেজিস্টার/লগইন করুন — ২ সেকেন্ডে ফ্রি!"); setTimeout(() => navigateTo("login"), 2000); } };
+   107→   107→
+   108→   108→  return (
+   109→   109→    <div className="flex flex-col">
+   110→   110→      {/* HERO */}
+   111→   111→      <section className="relative overflow-hidden">
+   112→   112→        <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-amber-500/10" />
+   113→   113→        <div className="absolute top-10 right-10 h-40 w-40 rounded-full bg-emerald-500/10 blur-3xl" />
+   114→   114→        <div className="container relative mx-auto px-4 py-12 md:py-20">
+   115→   115→          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+   116→   116→            <div className="space-y-5">
+   117→   117→              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+   118→   118→                <Shield className="h-4 w-4" />
+   119→   119→                {stats ? `${formatNumber(stats.totalWorkers)}+ কর্মী বিশ্বাস করে` : "Trusted by 3,200+"}
+   120→   120→                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+   121→   121→              </div>
+   122→   122→              <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold leading-[1.1] tracking-tight">
+   123→   123→                বাড়িতে বসেই <span className="gradient-text">আয় করুন</span>
+   124→   124→                <br />
+   125→   125→                <span className="text-2xl md:text-3xl lg:text-4xl font-bold text-muted-foreground">নিরাপদ · নির্ভরযোগ্য · বাস্তব</span>
+   126→   126→              </h1>
+   127→   127→              <p className="text-lg text-muted-foreground leading-relaxed max-w-xl">
+   128→   128→                অনলাইনে আয়ের নামে প্রতারণায় ক্লান্ত?
+   129→   129→                <strong className="text-foreground"> আমরা শুধু কথা বলি না — প্রমাণ দেখাই।</strong>
+   130→   130→                প্রতিটি বেতন, প্রতিটি কাজ, প্রতিটি গল্প — সব প্রকাশ্যে।
+   131→   131→              </p>
+   132→   132→              <div className="flex flex-wrap gap-3">
+   133→   133→                <Button size="lg" onClick={() => navigateTo("signup")} className="h-12 px-8 text-base shadow-lg shadow-primary/25"><Zap className="mr-2 h-5 w-5" />এখনই শুরু করুন</Button>
+   134→   134→                <Button size="lg" variant="outline" onClick={() => navigateTo(session ? "community" : "login")} className="h-12 px-6 text-base"><Users className="mr-2 h-4 w-4" />কমিউনিটি দেখুন</Button>
+   135→   135→              </div>
+   136→   136→            </div>
+   137→   137→            <div className="relative">
+   138→   138→              <Card className="relative z-10 shadow-2xl border-emerald-500/20">
+   139→   139→                <CardContent className="p-6">
+   140→   140→                  <div className="flex items-center justify-between mb-4">
+   141→   141→                    <h3 className="font-semibold flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" />লাইভ পরিসংখ্যান</h3>
+   142→   142→                    <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"><span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500 mr-1 animate-pulse" />Live</Badge>
+   143→   143→                  </div>
+   144→   144→                  <div className="grid grid-cols-2 gap-3">
+   145→   145→                    <div className="rounded-xl border border-border bg-card/50 p-4"><div className="flex items-center gap-2 mb-2 text-emerald-600"><Users className="h-4 w-4" /></div><div className="text-2xl font-bold">{stats ? formatNumber(stats.totalWorkers) : "..."}</div><div className="text-xs text-muted-foreground">সক্রিয় কর্মী</div></div>
+   146→   146→                    <div className="rounded-xl border border-border bg-card/50 p-4"><div className="flex items-center gap-2 mb-2 text-teal-600"><Package className="h-4 w-4" /></div><div className="text-2xl font-bold">{stats ? formatNumber(stats.totalParcels) : "..."}</div><div className="text-xs text-muted-foreground">সম্পন্ন পার্সেল</div></div>
+   147→   147→                    <div className="rounded-xl border border-border bg-card/50 p-4"><div className="flex items-center gap-2 mb-2 text-cyan-600"><MapPin className="h-4 w-4" /></div><div className="text-2xl font-bold">{stats ? `${stats.totalDistricts}+` : "..."}</div><div className="text-xs text-muted-foreground">জেলা</div></div>
+   148→   148→                    <div className="rounded-xl border border-border bg-card/50 p-4"><div className="flex items-center gap-2 mb-2 text-amber-600"><Wallet className="h-4 w-4" /></div><div className="text-2xl font-bold">{stats ? formatBDT(stats.totalPaid) : "..."}</div><div className="text-xs text-muted-foreground">মোট পরিশোধিত</div></div>
+   149→   149→                  </div>
+   150→   150→                </CardContent>
+   151→   151→              </Card>
+   152→   152→              {/* Eye-catching LIVE payment card */}
+   153→   153→              <div className="absolute -bottom-8 -left-4 z-20 hidden md:block">
+   154→   154→                <div className="relative">
+   155→   155→                  <div className="absolute -inset-3 rounded-3xl bg-gradient-to-r from-emerald-400 via-teal-400 to-amber-400 opacity-40 blur-2xl animate-pulse" />
+   156→   156→                  <div className="relative rounded-2xl border-2 border-emerald-500/50 bg-card shadow-2xl p-5 min-w-[240px] overflow-hidden">
+   157→   157→                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 animate-pulse" />
+   158→   158→                    <div className="flex items-center justify-between mb-3">
+   159→   159→                      <div className="flex items-center gap-2">
+   160→   160→                        <div className="relative"><span className="absolute inline-flex h-3 w-3 rounded-full bg-emerald-400 opacity-75 animate-ping" /><span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500" /></div>
+   161→   161→                        <span className="text-[10px] font-extrabold text-emerald-600 uppercase tracking-widest">LIVE</span>
+   162→   162→                      </div>
+   163→   163→                      <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5"><BadgeCheck className="h-3.5 w-3.5 text-emerald-500" /><span className="text-[9px] font-bold text-emerald-600">VERIFIED</span></div>
+   164→   164→                    </div>
+   165→   165→                    <p className="text-xs text-muted-foreground mb-1">সর্বশেষ পেমেন্ট</p>
+   166→   166→                    <div className="flex items-baseline gap-2 mb-1">
+   167→   167→                      <p className="font-extrabold text-lg">{stats?.latestSalaryName?.split(" ")[0] || salaries[0]?.name?.split(" ")[0] || "—"}</p>
+   168→   168→                      {stats?.latestSalaryDistrict && <p className="text-[11px] text-muted-foreground">· {stats.latestSalaryDistrict}</p>}
+   169→   169→                    </div>
+   170→   170→                    <p className="text-3xl font-black gradient-text mb-2">{formatBDT(stats?.latestSalaryAmount || salaries[0]?.salary || 0)}</p>
+   171→   171→                    <div className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border border-emerald-500/20 px-2 py-1.5">
+   172→   172→                      <Wallet className="h-3 w-3 text-emerald-500" />
+   173→   173→                      <span className="text-[10px] font-semibold text-emerald-600">bKash এ পরিশোধিত</span>
+   174→   174→                      <CheckCircle2 className="h-3 w-3 text-emerald-500 ml-auto" />
+   175→   175→                    </div>
+   176→   176→                  </div>
+   177→   177→                </div>
+   178→   178→              </div>
+   179→   179→            </div>
+   180→   180→          </div>
+   181→   181→        </div>
+   182→   182→      </section>
+   183→   183→
+   184→   184→      {/* PROBLEM AGITATION */}
+   185→   185→      <section className="border-y border-border bg-muted/20 py-12">
+   186→   186→        <div className="container mx-auto px-4">
+   187→   187→          <div className="max-w-3xl mx-auto text-center space-y-4">
+   188→   188→            <Badge variant="secondary" className="mb-2"><Eye className="h-3 w-3 mr-1" />সত্যিকারের সমস্যা</Badge>
+   189→   189→            <h2 className="text-2xl md:text-3xl font-bold">অনলাইনে আয়ের নামে প্রতারণা থেকে ক্লান্ত?</h2>
+   190→   190→            <p className="text-muted-foreground leading-relaxed">প্রতিদিন হাজারো মানুষ অনলাইনে স্ক্যামের শিকার হন।<strong className="text-foreground"> ফলে সত্যিকারের সুযোগও বিশ্বাস করা যায় না।</strong></p>
+   191→   191→            <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-6 py-3"><HandHeart className="h-5 w-5 text-emerald-600" /><span className="font-semibold">আমরা এই সমস্যার সমাধান — পূর্ণ স্বচ্ছতা।</span></div>
+   192→   192→          </div>
+   193→   193→        </div>
+   194→   194→      </section>
+   195→   195→
+   196→   196→      {/* SALARY PROOF */}
+   197→   197→      <section id="salary-section" className="relative py-16 bg-gradient-to-br from-emerald-50 via-teal-50 to-transparent dark:from-emerald-950/20 dark:via-teal-950/10 dark:to-transparent">
+   198→   198→        <div className="container mx-auto px-4">
+   199→   199→          <div className="text-center mb-10">
+   200→   200→            <Badge className="mb-3 bg-emerald-500/10 text-emerald-600 border-emerald-500/20"><Wallet className="h-3 w-3 mr-1" />💰 নগদ প্রমাণ</Badge>
+   201→   201→            <h2 className="text-3xl md:text-4xl font-extrabold mb-3">টাকা পেয়েছে যারা — তাদের প্রমাণ দেখুন</h2>
+   202→   202→            <p className="text-muted-foreground max-w-2xl mx-auto text-lg">প্রতিটি কর্মীর নাম, ঠিকানা ও বেতন — সব আসল।<strong className="text-emerald-600"> নিজের চোখে দেখুন কারা কত টাকা পেয়েছে।</strong></p>
+   203→   203→          </div>
+   204→   204→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+   205→   205→            {salaries.map((e) => (
+   206→   206→              <Card key={e.id} className="hover:shadow-xl transition-all hover:-translate-y-1 border-emerald-500/10 overflow-hidden relative">
+   207→   207→                <div className="absolute top-3 right-3 z-10 rotate-12"><div className="rounded-lg border-2 border-emerald-500 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-600">✓ PAID</div></div>
+   208→   208→                <CardContent className="p-5">
+   209→   209→                  <div className="flex items-center gap-3 mb-4">
+   210→   210→                    <Avatar className="h-12 w-12 ring-2 ring-emerald-500/20"><AvatarFallback className={getAvatarColor(e.name)}>{generateAvatar(e.name)}</AvatarFallback></Avatar>
+   211→   211→                    <div><p className="font-bold text-base">{e.name}</p><p className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" />{e.address}, {e.district}</p></div>
+   212→   212→                  </div>
+   213→   213→                  <div className="flex items-center justify-between pt-3 border-t border-dashed border-emerald-500/20">
+   214→   214→                    <div><p className="text-xs text-muted-foreground">পেমেন্ট</p><p className="text-xs font-medium text-muted-foreground">{timeAgo(e.date)}</p></div>
+   215→   215→                    <p className="text-2xl font-extrabold text-emerald-600">{formatBDT(e.salary)}</p>
+   216→   216→                  </div>
+   217→   217→                  <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-500/5 p-2 border border-emerald-500/10"><BadgeCheck className="h-4 w-4 text-emerald-500" /><span className="text-xs text-emerald-600 font-medium">Verified Payment · bKash/Nagad Transfer</span></div>
+   218→   218→                </CardContent>
+   219→   219→              </Card>
+   220→   220→            ))}
+   221→   221→          </div>
+   222→   222→          <div className="text-center">
+   223→   223→            <Button size="lg" onClick={loadMoreSalaries} disabled={salaryLoading} className="h-14 px-10 text-base shadow-xl shadow-emerald-500/30 animate-pulse hover:animate-none">
+   224→   224→              {salaryLoading ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" />লোড হচ্ছে...</> : salaryHasMore ? <><Plus className="mr-2 h-5 w-5" />আরও বেতন প্রমাণ দেখুন</> : <><Wallet className="mr-2 h-5 w-5" />সব প্রমাণ দেখতে রেজিস্টার করুন<ArrowRight className="ml-2 h-5 w-5" /></>}
+   225→   225→            </Button>
+   226→   226→            <p className="text-xs text-muted-foreground mt-3">{salaryHasMore ? `আরও ${stats?.homeSalaryCount || 6}টি লোড হবে` : session ? "✓ লগইন করা — সম্পূর্ণ দেখুন" : "⚠ বাকি সব দেখতে লগইন করুন"}</p>
+   227→   227→          </div>
+   228→   228→        </div>
+   229→   229→      </section>
+   230→   230→
+   231→   231→      {/* VIDEO PROOF */}
+   232→   232→      <section id="video-section" className="relative py-16 bg-gradient-to-br from-rose-50 via-amber-50 to-transparent dark:from-rose-950/20 dark:via-amber-950/10 dark:to-transparent">
+   233→   233→        <div className="container mx-auto px-4">
+   234→   234→          <div className="text-center mb-10">
+   235→   235→            <Badge className="mb-3 bg-rose-500/10 text-rose-600 border-rose-500/20"><Play className="h-3 w-3 mr-1" />🎬 ভিডিও প্রমাণ</Badge>
+   236→   236→            <h2 className="text-3xl md:text-4xl font-extrabold mb-3">নিজের চোখে দেখুন — কাজ সত্যিকারের</h2>
+   237→   237→            <p className="text-muted-foreground max-w-2xl mx-auto text-lg"><strong className="text-rose-600">শুধু শোনো না — নিজে চোখে দেখো।</strong></p>
+   238→   238→          </div>
+   239→   239→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+   240→   240→            {videos.map((v) => (
+   241→   241→              <Card key={v.id} className="overflow-hidden hover:shadow-xl transition-all hover:-translate-y-1 group cursor-pointer" onClick={() => navigateTo(session ? "video-proof" : "login")}>
+   242→   242→                <div className="relative aspect-video bg-muted overflow-hidden">
+   243→   243→                  <img src={v.thumbnail} alt={v.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" />
+   244→   244→                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center group-hover:bg-black/40 transition-colors"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-rose-600 shadow-lg group-hover:scale-110 transition-transform"><Play className="h-6 w-6 text-white fill-white ml-0.5" /></div></div>
+   245→   245→                  {v.category && <Badge className="absolute top-2 left-2" variant="secondary">{v.category}</Badge>}
+   246→   246→                </div>
+   247→   247→                <CardContent className="p-4"><h3 className="font-semibold text-sm line-clamp-2 mb-1">{v.title}</h3><p className="text-xs text-muted-foreground flex items-center gap-2"><Eye className="h-3 w-3" />{formatNumber(v.views)} জন দেখেছে</p></CardContent>
+   248→   248→              </Card>
+   249→   249→            ))}
+   250→   250→          </div>
+   251→   251→          <div className="text-center">
+   252→   252→            <Button size="lg" onClick={loadMoreVideos} disabled={videoLoading} className="h-14 px-10 text-base shadow-xl shadow-rose-500/30 bg-rose-600 hover:bg-rose-700 animate-pulse hover:animate-none">
+   253→   253→              {videoLoading ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" />লোড হচ্ছে...</> : videoHasMore ? <><Plus className="mr-2 h-5 w-5" />আরও ভিডিও প্রমাণ দেখুন</> : <><Play className="mr-2 h-5 w-5" />সব ভিডিও দেখতে রেজিস্টার করুন<ArrowRight className="ml-2 h-5 w-5" /></>}
+   254→   254→            </Button>
+   255→   255→            <p className="text-xs text-muted-foreground mt-3">{videoHasMore ? `আরও ${stats?.homeVideoCount || 3}টি লোড হবে` : session ? "✓ লগইন করা" : "⚠ লগইন করুন"}</p>
+   256→   256→          </div>
+   257→   257→        </div>
+   258→   258→      </section>
+   259→   259→
+   260→   260→      {/* COMMUNITY */}
+   261→   261→      <section id="community-section" className="relative py-16 bg-gradient-to-br from-cyan-50 via-teal-50 to-transparent dark:from-cyan-950/20 dark:via-teal-950/10 dark:to-transparent">
+   262→   262→        <div className="container mx-auto px-4">
+   263→   263→          <div className="text-center mb-10">
+   264→   264→            <Badge className="mb-3 bg-cyan-500/10 text-cyan-600 border-cyan-500/20"><MessageCircle className="h-3 w-3 mr-1" />💬 কমিউনিটি পরিবার</Badge>
+   265→   265→            <h2 className="text-3xl md:text-4xl font-extrabold mb-3">শত শত কর্মী প্রতিদিন শেয়ার করছে</h2>
+   266→   266→            <p className="text-muted-foreground max-w-2xl mx-auto text-lg"><strong className="text-cyan-600">আমাদের পরিবারে যোগ দিন, নিজেও অভিজ্ঞতা শেয়ার করুন।</strong></p>
+   267→   267→          </div>
+   268→   268→          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+   269→   269→            {posts.map((p) => <HomePostCard key={p.id} post={p} isAuthenticated={!!session} onLike={handleLike} onComment={handleComment} />)}
+   270→   270→          </div>
+   271→   271→          <div className="text-center">
+   272→   272→            <Button size="lg" onClick={loadMorePosts} disabled={communityLoading} className="h-14 px-10 text-base shadow-xl shadow-cyan-500/30 bg-cyan-600 hover:bg-cyan-700 animate-pulse hover:animate-none">
+   273→   273→              {communityLoading ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" />লোড হচ্ছে...</> : communityHasMore ? <><Plus className="mr-2 h-5 w-5" />আরও কমিউনিটি পোস্ট দেখুন</> : <><Users className="mr-2 h-5 w-5" />কমিউনিটিতে যোগ দিন<ArrowRight className="ml-2 h-5 w-5" /></>}
+   274→   274→            </Button>
+   275→   275→            <p className="text-xs text-muted-foreground mt-3">{communityHasMore ? `আরও ${stats?.homeCommunityCount || 4}টি লোড হবে` : session ? "✓ লগইন করা" : "⚠ লগইন করুন"}</p>
+   276→   276→          </div>
+   277→   277→        </div>
+   278→   278→      </section>
+   279→   279→
+   280→   280→      {/* HOW IT WORKS */}
+   281→   281→      <section className="bg-muted/30 py-16">
+   282→   282→        <div className="container mx-auto px-4">
+   283→   283→          <div className="text-center mb-10">
+   284→   284→            <Badge variant="secondary" className="mb-2"><Package className="h-3 w-3 mr-1" />কীভাবে কাজ করে</Badge>
+   285→   285→            <h2 className="text-2xl md:text-3xl font-bold mb-3">মাত্র ৪টি ধাপে শুরু করুন</h2>
+   286→   286→          </div>
+   287→   287→          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+   288→   288→            {[{s:1,t:"পার্সেল গ্রহণ",d:"পার্সেল আপনার ঠিকানায়",i:<Package className="h-6 w-6" />},{s:2,t:"কাজ সম্পন্ন",d:"নির্দেশনা অনুসরণ করুন",i:<CheckCircle2 className="h-6 w-6" />},{s:3,t:"পার্সেল ফেরত",d:"সম্পন্ন পার্সেল পাঠান",i:<ArrowRight className="h-6 w-6" />},{s:4,t:"বেতন গ্রহণ",d:"বিকাশে বেতন পান",i:<Wallet className="h-6 w-6" />}].map((item,i) => (
+   289→   289→              <div key={item.s} className="relative">
+   290→   290→                <Card className="h-full hover:shadow-lg transition-all hover:-translate-y-1"><CardContent className="p-6 text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500/15 to-teal-500/10 text-primary">{item.i}</div><div className="text-xs font-bold text-primary mb-1">ধাপ {item.s}</div><h3 className="font-semibold mb-1">{item.t}</h3><p className="text-sm text-muted-foreground">{item.d}</p></CardContent></Card>
+   291→   291→                {i<3 && <div className="hidden md:flex absolute top-1/2 -right-2 z-10 -translate-y-1/2"><ChevronRight className="h-5 w-5 text-primary/40" /></div>}
+   292→   292→              </div>
+   293→   293→            ))}
+   294→   294→          </div>
+   295→   295→          <div className="text-center mt-8"><Button size="lg" variant="outline" onClick={() => navigateTo("how-it-works")}>বিস্তারিত জানুন<ArrowRight className="ml-2 h-4 w-4" /></Button></div>
+   296→   296→        </div>
+   297→   297→      </section>
+   298→   298→
+   299→   299→      {/* TESTIMONIAL */}
+   300→   300→      <section className="container mx-auto px-4 py-16">
+   301→   301→        <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent max-w-4xl mx-auto">
+   302→   302→          <CardContent className="p-8 md:p-12">
+   303→   303→            <div className="flex justify-center mb-4 gap-0.5">{Array.from({length:5}).map((_,i)=><Star key={i} className="h-5 w-5 fill-amber-400 text-amber-400" />)}</div>
+   304→   304→            <Quote className="h-10 w-10 text-primary/30 mx-auto mb-4" />
+   305→   305→            <blockquote className="text-xl md:text-2xl font-medium leading-relaxed mb-6 text-center">&ldquo;প্রথমে ভেবেছিলাম এটাও স্ক্যাম হবে। কিন্তু প্রথম পেমেন্ট পাওয়ার পর বুঝলাম — এটা সত্যিই রিয়েল। এখন প্রতি মাসে ৮ হাজার টাকা আয় করছি বাড়িতে বসে।&rdquo;</blockquote>
+   306→   306→            <div className="flex items-center justify-center gap-3">
+   307→   307→              <Avatar className="h-12 w-12"><AvatarFallback className={getAvatarColor("Sabbir Ahmed")}>SA</AvatarFallback></Avatar>
+   308→   308→              <div className="text-left"><p className="font-semibold">Sabbir Ahmed</p><p className="text-sm text-muted-foreground">রংপুর · ২০২৩ সাল থেকে</p></div>
+   309→   309→              <Badge variant="secondary" className="ml-2 bg-emerald-500/10 text-emerald-600"><BadgeCheck className="h-3 w-3 mr-1" />Verified</Badge>
+   310→   310→            </div>
+   311→   311→          </CardContent>
+   312→   312→        </Card>
+   313→   313→      </section>
+   314→   314→
+   315→   315→      {/* FINAL CTA */}
+   316→   316→      <section className="container mx-auto px-4 py-16">
+   317→   317→        <Card className="overflow-hidden border-0 bg-gradient-to-br from-emerald-600 via-emerald-600 to-teal-600 text-white shadow-2xl">
+   318→   318→          <CardContent className="p-8 md:p-12 text-center relative overflow-hidden">
+   319→   319→            <div className="absolute top-0 right-0 h-40 w-40 rounded-full bg-white/10 blur-3xl" />
+   320→   320→            <div className="relative">
+   321→   321→              <Award className="h-12 w-12 mx-auto mb-4 opacity-90" />
+   322→   322→              <h2 className="text-3xl md:text-4xl font-bold mb-3">আজই শুরু করুন আপনার আয়ের যাত্রা</h2>
+   323→   323→              <p className="text-white/80 max-w-2xl mx-auto mb-6">নিবন্ধন সম্পূর্ণ ফ্রি। কোনো অগ্রিম পেমেন্ট নেই।</p>
+   324→   324→              <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-medium mb-6"><span className="inline-block h-2 w-2 rounded-full bg-amber-300 animate-pulse" />এই মাসে আর মাত্র ৫০টি আসন বাকি</div>
+   325→   325→              <div className="flex flex-wrap items-center justify-center gap-3">
+   326→   326→                <Button size="lg" variant="secondary" onClick={() => navigateTo("signup")} className="h-12 px-8 text-base shadow-lg"><Zap className="mr-2 h-5 w-5" />এখনই রেজিস্টার করুন</Button>
+   327→   327→                <Button size="lg" variant="ghost" onClick={() => navigateTo("contact")} className="h-12 px-8 text-base text-white hover:bg-white/10 hover:text-white"><Building2 className="mr-2 h-4 w-4" />যোগাযোগ করুন</Button>
+   328→   328→              </div>
+   329→   329→            </div>
+   330→   330→          </CardContent>
+   331→   331→        </Card>
+   332→   332→      </section>
+   333→   333→
+   334→   334→      <ScrollFloatingButton />
+   335→   335→    </div>
+   336→   336→  );
+   337→   337→}
+   338→   338→
+   339→   339→// HomePostCard — Interactive community post
+   340→   340→interface HomeComment { id: string; content: string; createdAt: string; isBot: boolean; likeCount: number; author: { id: string; name: string; image: string | null; district: string | null; isBot: boolean }; replies: HomeComment[]; }
+   341→   341→
+   342→   342→function HomePostCard({ post, isAuthenticated, onLike, onComment }: { post: PreviewPost; isAuthenticated: boolean; onLike: () => void; onComment: () => void; }) {
+   343→   343→  const [showComments, setShowComments] = useState(false);
+   344→   344→  const [comments, setComments] = useState<HomeComment[]>([]);
+   345→   345→  const [loadingComments, setLoadingComments] = useState(false);
+   346→   346→  const [commentText, setCommentText] = useState("");
+   347→   347→
+   348→   348→  const fetchComments = useCallback(async () => {
+   349→   349→    setLoadingComments(true);
+   350→   350→    try { const res = await fetch(`/api/community/posts/${post.id}/comments`); if (res.ok) setComments(await res.json() || []); } catch {} finally { setLoadingComments(false); }
+   351→   351→  }, [post.id]);
+   352→   352→
+   353→   353→  const toggleComments = () => { if (!showComments && comments.length === 0) fetchComments(); setShowComments(!showComments); };
+   354→   354→
+   355→   355→  const handleLikeClick = () => { if (!isAuthenticated) { onLike(); return; } fetch(`/api/community/posts/${post.id}/like`, { method: "POST" }).catch(() => {}); };
+   356→   356→  const handleCommentSubmit = () => {
+   357→   357→    if (!isAuthenticated) { onComment(); return; }
+   358→   358→    if (!commentText.trim()) return;
+   359→   359→    fetch(`/api/community/posts/${post.id}/comments`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: commentText.trim() }) }).then(() => { setCommentText(""); fetchComments(); }).catch(() => {});
+   360→   360→  };
+   361→   361→
+   362→   362→  return (
+   363→   363→    <Card className="hover:shadow-md transition-shadow">
+   364→   364→      <CardContent className="p-4">
+   365→   365→        <div className="flex items-center gap-3 mb-3">
+   366→   366→          <Avatar className="h-10 w-10">{post.author.image ? <AvatarImage src={post.author.image} alt={post.author.name} /> : null}<AvatarFallback className={getAvatarColor(post.author.name)}>{generateAvatar(post.author.name)}</AvatarFallback></Avatar>
+   367→   367→          <div><p className="font-semibold text-sm flex items-center gap-1">{post.author.name}{post.author.isBot && <BadgeCheck className="h-3.5 w-3.5 text-primary" />}</p><p className="text-xs text-muted-foreground">{post.author.district} · {timeAgo(post.createdAt)}</p></div>
+   368→   368→        </div>
+   369→   369→        <p className="text-sm mb-3 whitespace-pre-wrap break-words">{post.content}</p>
+   370→   370→        {post.images && post.images.length > 0 && <div className="mb-3 rounded-lg overflow-hidden aspect-video bg-muted"><img src={post.images[0].imageUrl} alt={post.images[0].altText || ""} className="w-full h-full object-cover" loading="lazy" /></div>}
+   371→   371→        <div className="flex items-center gap-4 text-sm text-muted-foreground pt-3 border-t border-border">
+   372→   372→          <button onClick={handleLikeClick} className="flex items-center gap-1 hover:text-rose-500 transition-colors"><Heart className="h-4 w-4" />{post.likeCount}</button>
+   373→   373→          <button onClick={toggleComments} className="flex items-center gap-1 hover:text-cyan-500 transition-colors"><MessageCircle className="h-4 w-4" />{post.commentCount}</button>
+   374→   374→        </div>
+   375→   375→        {showComments && (
+   376→   376→          <div className="mt-3 pt-3 border-t border-border space-y-3">
+   377→   377→            {loadingComments && <p className="text-xs text-muted-foreground text-center py-2">কমেন্ট লোড হচ্ছে...</p>}
+   378→   378→            {!loadingComments && comments.length > 0 && (
+   379→   379→              <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+   380→   380→                {comments.map((c) => (
+   381→   381→                  <div key={c.id} className="flex gap-2.5">
+   382→   382→                    <Avatar className="h-8 w-8 shrink-0">{c.author.image ? <AvatarImage src={c.author.image} alt={c.author.name} /> : null}<AvatarFallback className={`text-xs ${getAvatarColor(c.author.name)}`}>{generateAvatar(c.author.name)}</AvatarFallback></Avatar>
+   383→   383→                    <div className="flex-1 min-w-0">
+   384→   384→                      <div className="flex items-center gap-1.5 flex-wrap"><span className="text-sm font-medium truncate">{c.author.name}</span>{c.isBot && <Badge variant="secondary" className="bg-primary/10 text-primary px-1 py-0 text-[9px]"><BadgeCheck className="h-2.5 w-2.5" />Member</Badge>}<span className="text-[11px] text-muted-foreground">{timeAgo(c.createdAt)}</span></div>
+   385→   385→                      <p className="text-sm leading-relaxed mt-0.5 whitespace-pre-wrap break-words">{c.content}</p>
+   386→   386→                      <button onClick={onLike} className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-rose-500 transition-colors mt-1"><Heart className="h-3 w-3" />{c.likeCount > 0 && c.likeCount}</button>
+   387→   387→                      {c.replies && c.replies.length > 0 && (
+   388→   388→                        <div className="mt-2 space-y-2 ml-2">{c.replies.map((r) => (<div key={r.id} className="flex gap-2.5"><Avatar className="h-7 w-7 shrink-0">{r.author.image ? <AvatarImage src={r.author.image} alt={r.author.name} /> : null}<AvatarFallback className={`text-[10px] ${getAvatarColor(r.author.name)}`}>{generateAvatar(r.author.name)}</AvatarFallback></Avatar><div className="flex-1 min-w-0"><div className="flex items-center gap-1.5"><span className="text-xs font-medium">{r.author.name}</span>{r.isBot && <Badge variant="secondary" className="bg-primary/10 text-primary px-1 py-0 text-[9px]"><BadgeCheck className="h-2.5 w-2.5" /></Badge>}<span className="text-[10px] text-muted-foreground">{timeAgo(r.createdAt)}</span></div><p className="text-xs leading-relaxed mt-0.5">{r.content}</p></div></div>))}</div>
+   389→   389→                      )}
+   390→   390→                    </div>
+   391→   391→                  </div>
+   392→   392→                ))}
+   393→   393→              </div>
+   394→   394→            )}
+   395→   395→            {!loadingComments && comments.length === 0 && <p className="text-xs text-muted-foreground text-center py-2">এখনো কোনো কমেন্ট নেই।</p>}
+   396→   396→            <div className="flex items-end gap-2">
+   397→   397→              <Textarea value={commentText} onChange={(e) => setCommentText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleCommentSubmit(); } }} placeholder={isAuthenticated ? "কমেন্ট লিখুন..." : "কমেন্ট করতে রেজিস্টার করুন..."} rows={1} maxLength={500} className="min-h-[36px] max-h-24 resize-none bg-muted/40 border-0 focus-visible:bg-background focus-visible:ring-1 text-sm py-1.5" />
+   398→   398→              <Button size="icon" onClick={handleCommentSubmit} disabled={!commentText.trim()} className="h-8 w-8 shrink-0"><Send className="h-3.5 w-3.5" /></Button>
+   399→   399→            </div>
+   400→   400→          </div>
+   401→   401→        )}
+   402→   402→      </CardContent>
+   403→   403→    </Card>
+   404→   404→  );
+   405→   405→}
+   406→   406→

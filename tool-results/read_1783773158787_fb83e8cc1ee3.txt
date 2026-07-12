@@ -1,0 +1,716 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→import { useEffect, useState } from "react";
+     4→     4→import { toast } from "sonner";
+     5→     5→import {
+     6→     6→  Package, CheckCircle2, Send, Wallet, ArrowRight,
+     7→     7→  Shield, Clock, Users, Award, BookOpen, Headphones, Star,
+     8→     8→  PenTool, MapPin, Phone, User, Home, FileText, CreditCard,
+     9→     9→  Truck, Banknote, ClipboardList, AlertCircle, Copy,
+    10→    10→} from "lucide-react";
+    11→    11→import { Button } from "@/components/ui/button";
+    12→    12→import { Card, CardContent } from "@/components/ui/card";
+    13→    13→import { Badge } from "@/components/ui/badge";
+    14→    14→import { Input } from "@/components/ui/input";
+    15→    15→import { Label } from "@/components/ui/label";
+    16→    16→import { Textarea } from "@/components/ui/textarea";
+    17→    17→import { DISTRICTS } from "@/lib/constants";
+    18→    18→import { navigateTo } from "@/lib/store";
+    19→    19→
+    20→    20→const STEPS = [
+    21→    21→  {
+    22→    22→    step: 1,
+    23→    23→    title: "Receive Packets",
+    24→    24→    titleBn: "পার্সেল গ্রহণ করুন",
+    25→    25→    description: "আমরা আপনার ঠিকানায় পার্সেল পৌঁছে দেব। প্রতিটি পার্সেলে সুস্পষ্ট নির্দেশনা থাকবে।",
+    26→    26→    details: [
+    27→    27→      "Doorstep delivery via courier",
+    28→    28→      "Clear instructions in each packet",
+    29→    29→      "No upfront cost to you",
+    30→    30→    ],
+    31→    31→    icon: Package,
+    32→    32→    color: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    33→    33→  },
+    34→    34→  {
+    35→    35→    step: 2,
+    36→    36→    title: "Complete Assigned Work",
+    37→    37→    titleBn: "নির্ধারিত কাজ সম্পন্ন করুন",
+    38→    38→    description: "প্রতিটি পার্সেলের সাথে থাকা নির্দেশনা অনুসরণ করে কাজ সম্পন্ন করুন। সহজ এবং পরিষ্কার।",
+    39→    39→    details: [
+    40→    40→      "Simple, step-by-step tasks",
+    41→    41→      "No special skills required",
+    42→    42→      "Work at your own pace",
+    43→    43→      "Free training videos provided",
+    44→    44→    ],
+    45→    45→    icon: CheckCircle2,
+    46→    46→    color: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
+    47→    47→  },
+    48→    48→  {
+    49→    49→    step: 3,
+    50→    50→    title: "Send Finished Packets",
+    51→    51→    titleBn: "সম্পন্ন পার্সেল পাঠান",
+    52→    52→    description: "কাজ শেষ হলে পার্সেল আমাদের ওয়্যারহাউজে ফেরত পাঠান। কুরিয়ার চার্জ আমরা বহন করি।",
+    53→    53→    details: [
+    54→    54→      "Free return shipping",
+    55→    55→      "Pickup available on request",
+    56→    56→      "Quality check within 24 hours",
+    57→    57→    ],
+    58→    58→    icon: Send,
+    59→    59→    color: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
+    60→    60→  },
+    61→    61→  {
+    62→    62→    step: 4,
+    63→    63→    title: "Receive Salary",
+    64→    64→    titleBn: "বেতন গ্রহণ করুন",
+    65→    65→    description: "কাজ যাচাই হওয়ার পর আপনার বেতন সরাসরি বিকাশ/নগদ/ব্যাংকে প্রেরণ করা হবে।",
+    66→    66→    details: [
+    67→    67→      "Payment within 7 days of verification",
+    68→    68→      "bKash, Nagad, Rocket, or Bank transfer",
+    69→    69→      "Full transparency — see others' payments in community",
+    70→    70→    ],
+    71→    71→    icon: Wallet,
+    72→    72→    color: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    73→    73→  },
+    74→    74→];
+    75→    75→
+    76→    76→const FEATURES = [
+    77→    77→  { icon: Shield, title: "100% Safe & Secure", desc: "নো স্ক্যাম, নো ফ্রড। আমরা প্রমাণ দিয়ে বিশ্বাস তৈরি করি।" },
+    78→    78→  { icon: Clock, title: "Flexible Hours", desc: "আপনার সময় অনুযায়ী কাজ করুন। কোনো নির্দিষ্ট সময় নেই।" },
+    79→    79→  { icon: Users, title: "Active Community", desc: "৩,২০০+ কর্মীর সাথে যুক্ত হন এবং অভিজ্ঞতা শেয়ার করুন।" },
+    80→    80→  { icon: Award, title: "Fair Payment", desc: "প্রতিটি পার্সেলের জন্য নির্ধারিত বেতন। কোনো লুকানো চার্জ নেই।" },
+    81→    81→  { icon: BookOpen, title: "Free Training", desc: "ভিডিও টিউটোরিয়াল এবং গাইডলাইন সম্পূর্ণ ফ্রি।" },
+    82→    82→  { icon: Headphones, title: "24/7 Support", desc: "যেকোনো সমস্যায় আমাদের সাপোর্ট টিম পাশে আছে।" },
+    83→    83→];
+    84→    84→
+    85→    85→// Bengali digit helpers — convert 0-9 to ০-৯ and format numbers as Bengali BDT
+    86→    86→function toBnDigits(input: string | number): string {
+    87→    87→  return String(input).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+    88→    88→}
+    89→    89→function toBnBDT(n: number): string {
+    90→    90→  return `${toBnDigits(n.toLocaleString("en-US"))}৳`;
+    91→    91→}
+    92→    92→
+    93→    93→export function HowItWorksView() {
+    94→    94→  const [pub, setPub] = useState<Record<string, string>>({});
+    95→    95→
+    96→    96→  useEffect(() => {
+    97→    97→    fetch("/api/public-settings")
+    98→    98→      .then((r) => (r.ok ? r.json() : {}))
+    99→    99→      .then((d) => setPub(d || {}))
+   100→   100→      .catch(() => {});
+   101→   101→  }, []);
+   102→   102→
+   103→   103→  const registrationFee = parseInt(pub.registration_fee) || 510;
+   104→   104→  const totalSalary = parseInt(pub.job_total_salary) || 25000;
+   105→   105→  const advancePayment = parseInt(pub.job_advance_payment) || 12500;
+   106→   106→  const deliveryCharge = parseInt(pub.job_delivery_charge) || 150;
+   107→   107→  const withdrawCondition = parseInt(pub.job_withdraw_condition) || 2199;
+   108→   108→  const registrationNumber = pub.registration_number || "01351030191";
+   109→   109→
+   110→   110→  return (
+   111→   111→    <div className="flex flex-col">
+   112→   112→      {/* Hero */}
+   113→   113→      <section className="relative overflow-hidden border-b border-border">
+   114→   114→        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-amber-500/5" />
+   115→   115→        <div className="container relative mx-auto px-4 py-16 text-center">
+   116→   116→          <Badge variant="secondary" className="mb-4">
+   117→   117→            <Package className="h-3 w-3 mr-1" />
+   118→   118→            How It Works
+   119→   119→          </Badge>
+   120→   120→          <h1 className="text-3xl md:text-5xl font-bold mb-4">
+   121→   121→            মাত্র <span className="gradient-text">৪টি ধাপে</span> শুরু করুন
+   122→   122→          </h1>
+   123→   123→          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+   124→   124→            সহজ, স্বচ্ছ, এবং দ্রুত। নিবন্ধন থেকে প্রথম বেতন পর্যন্ত — পুরো প্রক্রিয়াটি এখানে ব্যাখ্যা করা হলো।
+   125→   125→          </p>
+   126→   126→        </div>
+   127→   127→      </section>
+   128→   128→
+   129→   129→      {/* ============ JOB DETAILS ============ */}
+   130→   130→      <JobDetailsSection
+   131→   131→        registrationFee={registrationFee}
+   132→   132→        totalSalary={totalSalary}
+   133→   133→        advancePayment={advancePayment}
+   134→   134→        deliveryCharge={deliveryCharge}
+   135→   135→        withdrawCondition={withdrawCondition}
+   136→   136→        jobDetailsIntro={pub.job_details_intro}
+   137→   137→        jobRequirements={pub.job_requirements}
+   138→   138→        jobImportantNotes={pub.job_important_notes}
+   139→   139→        jobDeliveryPaymentProcess={pub.job_delivery_payment_process}
+   140→   140→      />
+   141→   141→
+   142→   142→      {/* Timeline */}
+   143→   143→      <section className="container mx-auto px-4 py-16">
+   144→   144→        <div className="max-w-4xl mx-auto">
+   145→   145→          {STEPS.map((step, index) => {
+   146→   146→            const Icon = step.icon;
+   147→   147→            const isLast = index === STEPS.length - 1;
+   148→   148→            return (
+   149→   149→              <div key={step.step} className="relative flex gap-6 pb-12">
+   150→   150→                {/* Timeline line */}
+   151→   151→                {!isLast && (
+   152→   152→                  <div className="absolute left-7 top-16 bottom-0 w-0.5 bg-gradient-to-b from-primary/30 to-primary/10" />
+   153→   153→                )}
+   154→   154→
+   155→   155→                {/* Step icon */}
+   156→   156→                <div className={`relative z-10 flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full ${step.color} border-2 border-background shadow-md`}>
+   157→   157→                  <Icon className="h-6 w-6" />
+   158→   158→                  <div className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+   159→   159→                    {step.step}
+   160→   160→                  </div>
+   161→   161→                </div>
+   162→   162→
+   163→   163→                {/* Content */}
+   164→   164→                <Card className="flex-1 hover:shadow-md transition-shadow">
+   165→   165→                  <CardContent className="p-6">
+   166→   166→                    <div className="flex items-start justify-between mb-2 flex-wrap gap-2">
+   167→   167→                      <div>
+   168→   168→                        <h3 className="text-xl font-bold">{step.title}</h3>
+   169→   169→                        <p className="text-sm text-primary font-medium">{step.titleBn}</p>
+   170→   170→                      </div>
+   171→   171→                    </div>
+   172→   172→                    <p className="text-muted-foreground mb-4">{step.description}</p>
+   173→   173→                    <ul className="space-y-2">
+   174→   174→                      {step.details.map((detail, i) => (
+   175→   175→                        <li key={i} className="flex items-start gap-2 text-sm">
+   176→   176→                          <CheckCircle2 className="h-4 w-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+   177→   177→                          <span>{detail}</span>
+   178→   178→                        </li>
+   179→   179→                      ))}
+   180→   180→                    </ul>
+   181→   181→                  </CardContent>
+   182→   182→                </Card>
+   183→   183→              </div>
+   184→   184→            );
+   185→   185→          })}
+   186→   186→        </div>
+   187→   187→      </section>
+   188→   188→
+   189→   189→      {/* Features */}
+   190→   190→      <section className="bg-muted/30 py-16">
+   191→   191→        <div className="container mx-auto px-4">
+   192→   192→          <div className="text-center mb-10">
+   193→   193→            <Badge variant="secondary" className="mb-2">
+   194→   194→              <Star className="h-3 w-3 mr-1" />
+   195→   195→              Why Choose Us
+   196→   196→            </Badge>
+   197→   197→            <h2 className="text-2xl md:text-3xl font-bold">
+   198→   198→              কেন হাজারো মানুষ আমাদের বিশ্বাস করে
+   199→   199→            </h2>
+   200→   200→          </div>
+   201→   201→
+   202→   202→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   203→   203→            {FEATURES.map((feature) => {
+   204→   204→              const Icon = feature.icon;
+   205→   205→              return (
+   206→   206→                <Card key={feature.title} className="hover:shadow-md transition-shadow">
+   207→   207→                  <CardContent className="p-6">
+   208→   208→                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4">
+   209→   209→                      <Icon className="h-6 w-6" />
+   210→   210→                    </div>
+   211→   211→                    <h3 className="font-semibold mb-1">{feature.title}</h3>
+   212→   212→                    <p className="text-sm text-muted-foreground">{feature.desc}</p>
+   213→   213→                  </CardContent>
+   214→   214→                </Card>
+   215→   215→              );
+   216→   216→            })}
+   217→   217→          </div>
+   218→   218→        </div>
+   219→   219→      </section>
+   220→   220→
+   221→   221→      {/* Process Summary */}
+   222→   222→      <section className="container mx-auto px-4 py-16">
+   223→   223→        <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+   224→   224→          <CardContent className="p-8">
+   225→   225→            <h2 className="text-2xl font-bold mb-6 text-center">পুরো প্রক্রিয়া এক নজরে</h2>
+   226→   226→            <div className="flex flex-col md:flex-row items-center justify-center gap-4">
+   227→   227→              {STEPS.map((step, i) => {
+   228→   228→                const Icon = step.icon;
+   229→   229→                return (
+   230→   230→                  <div key={step.step} className="flex items-center gap-4">
+   231→   231→                    <div className="flex flex-col items-center text-center max-w-[140px]">
+   232→   232→                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary mb-2">
+   233→   233→                        <Icon className="h-5 w-5" />
+   234→   234→                      </div>
+   235→   235→                      <span className="text-sm font-medium">{step.title}</span>
+   236→   236→                    </div>
+   237→   237→                    {i < STEPS.length - 1 && (
+   238→   238→                      <ArrowRight className="h-5 w-5 text-primary/40 hidden md:block" />
+   239→   239→                    )}
+   240→   240→                  </div>
+   241→   241→                );
+   242→   242→              })}
+   243→   243→            </div>
+   244→   244→          </CardContent>
+   245→   245→        </Card>
+   246→   246→      </section>
+   247→   247→
+   248→   248→      {/* ============ APPLICATION FORM ============ */}
+   249→   249→      <ApplicationFormSection
+   250→   250→        registrationNumber={registrationNumber}
+   251→   251→        registrationFee={registrationFee}
+   252→   252→      />
+   253→   253→
+   254→   254→      {/* CTA */}
+   255→   255→      <section className="container mx-auto px-4 pb-16">
+   256→   256→        <div className="text-center">
+   257→   257→          <h2 className="text-2xl md:text-3xl font-bold mb-4">প্রস্তুত শুরু করতে?</h2>
+   258→   258→          <p className="text-muted-foreground mb-6 max-w-xl mx-auto">
+   259→   259→            নিবন্ধন সম্পূর্ণ ফ্রি। আজই যোগ দিন এবং বাড়িতে বসে আয় শুরু করুন।
+   260→   260→          </p>
+   261→   261→          <div className="flex flex-wrap items-center justify-center gap-3">
+   262→   262→            <Button size="lg" onClick={() => navigateTo("signup")} className="h-12 px-8">
+   263→   263→              Register Now — Free
+   264→   264→              <ArrowRight className="ml-2 h-4 w-4" />
+   265→   265→            </Button>
+   266→   266→            <Button size="lg" variant="outline" onClick={() => navigateTo("community")} className="h-12 px-8">
+   267→   267→              See Community First
+   268→   268→            </Button>
+   269→   269→          </div>
+   270→   270→        </div>
+   271→   271→      </section>
+   272→   272→    </div>
+   273→   273→  );
+   274→   274→}
+   275→   275→
+   276→   276→// ============================================================
+   277→   277→// JOB DETAILS SECTION — কাজের বিস্তারিত বিবরণ
+   278→   278→// ============================================================
+   279→   279→
+   280→   280→const JOB_HIGHLIGHTS = [
+   281→   281→  {
+   282→   282→    icon: MapPin,
+   283→   283→    title: "যেকোনো জেলা থেকে কাজ",
+   284→   284→    desc: "বাংলাদেশের যেকোনো জেলা থেকে কাজ করতে পারবেন এবং বাসায় বসে কাজ করতে পারবেন।",
+   285→   285→    color: "bg-emerald-500/10 text-emerald-600",
+   286→   286→  },
+   287→   287→  {
+   288→   288→    icon: PenTool,
+   289→   289→    title: "১০ হাজার পিস কলম",
+   290→   290→    desc: "একেক টার্মে ১০ হাজার পিস করে কলম ও প্যাকেট দেওয়া হবে।",
+   291→   291→    color: "bg-teal-500/10 text-teal-600",
+   292→   292→  },
+   293→   293→  {
+   294→   294→    icon: Package,
+   295→   295→    title: "১২ পিস প্রতি প্যাকেট",
+   296→   296→    desc: "একেকটা প্যাকেটে ১২ পিস করে কলম ভরে প্যাকেটের মুখে থাকা গাম স্টিকার তুলে মুখ লাগিয়ে দিতে হবে।",
+   297→   297→    color: "bg-cyan-500/10 text-cyan-600",
+   298→   298→  },
+   299→   299→  {
+   300→   300→    icon: Clock,
+   301→   301→    title: "১ মাসে কমপ্লিট",
+   302→   302→    desc: "১ মাসে প্যাকিং কাজ কমপ্লিট করার চেষ্টা করতে হবে। আগে শেষ হলে নতুন প্রোডাক্ট নিতে পারবেন।",
+   303→   303→    color: "bg-amber-500/10 text-amber-600",
+   304→   304→  },
+   305→   305→];
+   306→   306→
+   307→   307→interface JobDetailsProps {
+   308→   308→  registrationFee: number;
+   309→   309→  totalSalary: number;
+   310→   310→  advancePayment: number;
+   311→   311→  deliveryCharge: number;
+   312→   312→  withdrawCondition: number;
+   313→   313→  jobDetailsIntro?: string;
+   314→   314→  jobRequirements?: string;
+   315→   315→  jobImportantNotes?: string;
+   316→   316→  jobDeliveryPaymentProcess?: string;
+   317→   317→}
+   318→   318→
+   319→   319→function JobDetailsSection({
+   320→   320→  registrationFee,
+   321→   321→  totalSalary,
+   322→   322→  advancePayment,
+   323→   323→  deliveryCharge,
+   324→   324→  withdrawCondition,
+   325→   325→  jobDetailsIntro,
+   326→   326→  jobRequirements,
+   327→   327→  jobImportantNotes,
+   328→   328→  jobDeliveryPaymentProcess,
+   329→   329→}: JobDetailsProps) {
+   330→   330→  const paymentBreakdown = [
+   331→   331→    { label: "মোট বেতন", amount: toBnBDT(totalSalary), note: "১ মাসে কমপ্লিট করলে", highlight: true },
+   332→   332→    { label: "অ্যাডভান্স পেমেন্ট", amount: toBnBDT(advancePayment), note: "পার্সেল পৌঁছানোর সাথে ডেলিভারি ম্যান আডভান্স দেবে" },
+   333→   333→    { label: "কাজ শেষে", amount: toBnBDT(totalSalary - advancePayment), note: "কাজ কমপ্লিট হলে বাকি বেতন পাবেন" },
+   334→   334→  ];
+   335→   335→
+   336→   336→  const requirements = jobRequirements
+   337→   337→    ? jobRequirements.split("\n").map((l) => l.trim()).filter(Boolean)
+   338→   338→    : [
+   339→   339→        "নিজের ছবি (পাসপোর্ট সাইজ)",
+   340→   340→        "ভোটার আইডি কার্ড বা জন্ম নিবন্ধনের ছবি",
+   341→   341→        `${toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি`,
+   342→   342→        "সঠিক ঠিকানা (গ্রাম, থানা, জেলা)",
+   343→   343→      ];
+   344→   344→
+   345→   345→  const importantNotes = jobImportantNotes
+   346→   346→    ? jobImportantNotes.split("\n").map((l) => l.trim()).filter(Boolean)
+   347→   347→    : [
+   348→   348→        "রেজিস্ট্রেশন ছাড়া কাজ প্রদান করা হয় না।",
+   349→   349→        `ডেলিভারি চার্জ ${toBnBDT(deliveryCharge)} (কুরিয়ার সার্ভিসের)।`,
+   350→   350→        "আমাদের কোম্পানির নিয়ম মেনে কাজ করতে হবে।",
+   351→   351→        "আপনি আমাদের ঠিকানায় এসে ভিজিট করতে পারেন।",
+   352→   352→      ];
+   353→   353→
+   354→   354→  const introText = jobDetailsIntro ||
+   355→   355→    `কলম প্যাকিংয়ের কাজ — বাসায় বসেই করুন, মাসে ${toBnBDT(totalSalary)} পর্যন্ত আয় করুন।`;
+   356→   356→
+   357→   357→  const deliveryProcessParagraph = jobDeliveryPaymentProcess ||
+   358→   358→    `ডেলিভারি ম্যান যে পার্সেল দেবে — ওই কাটুনের ভিতরে খামের ভিতর ${toBnBDT(advancePayment)} পাবেন। আপনার কলম রেডি হয়ে গেলে ডেলিভারি ম্যান যখন আনতে যাবে তখন বাকি ${toBnBDT(totalSalary - advancePayment)} দেবে। আবার নতুন পণ্য দেবে।`;
+   359→   359→
+   360→   360→  return (
+   361→   361→    <section className="container mx-auto px-4 py-16">
+   362→   362→      <div className="max-w-5xl mx-auto space-y-8">
+   363→   363→        {/* Header */}
+   364→   364→        <div className="text-center">
+   365→   365→          <Badge className="mb-3 bg-primary/10 text-primary border-primary/20">
+   366→   366→            <FileText className="h-3 w-3 mr-1" />
+   367→   367→            জব ডিটেইলস
+   368→   368→          </Badge>
+   369→   369→          <h2 className="text-3xl md:text-4xl font-extrabold mb-3">
+   370→   370→            কাজের বিস্তারিত <span className="gradient-text">বিবরণ</span>
+   371→   371→          </h2>
+   372→   372→          <p suppressHydrationWarning className="text-muted-foreground max-w-2xl mx-auto">
+   373→   373→            {introText}
+   374→   374→          </p>
+   375→   375→        </div>
+   376→   376→
+   377→   377→        {/* Job Highlights Grid */}
+   378→   378→        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   379→   379→          {JOB_HIGHLIGHTS.map((item, i) => {
+   380→   380→            const Icon = item.icon;
+   381→   381→            return (
+   382→   382→              <Card key={i} className="hover:shadow-md transition-shadow">
+   383→   383→                <CardContent className="p-5">
+   384→   384→                  <div className="flex items-start gap-4">
+   385→   385→                    <div className={`flex h-12 w-12 items-center justify-center rounded-xl flex-shrink-0 ${item.color}`}>
+   386→   386→                      <Icon className="h-6 w-6" />
+   387→   387→                    </div>
+   388→   388→                    <div>
+   389→   389→                      <h3 className="font-bold mb-1">{item.title}</h3>
+   390→   390→                      <p className="text-sm text-muted-foreground">{item.desc}</p>
+   391→   391→                    </div>
+   392→   392→                  </div>
+   393→   393→                </CardContent>
+   394→   394→              </Card>
+   395→   395→            );
+   396→   396→          })}
+   397→   397→        </div>
+   398→   398→
+   399→   399→        {/* Payment Breakdown */}
+   400→   400→        <Card className="border-emerald-500/20 bg-gradient-to-br from-emerald-500/5 to-transparent overflow-hidden">
+   401→   401→          <CardContent className="p-6 md:p-8">
+   402→   402→            <div className="flex items-center gap-2 mb-6">
+   403→   403→              <Banknote className="h-6 w-6 text-emerald-600" />
+   404→   404→              <h3 className="text-xl font-bold">পেমেন্ট ব্রেকডাউন</h3>
+   405→   405→            </div>
+   406→   406→            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+   407→   407→              {paymentBreakdown.map((p, i) => (
+   408→   408→                <div
+   409→   409→                  key={i}
+   410→   410→                  className={[
+   411→   411→                    "rounded-xl p-5 text-center",
+   412→   412→                    p.highlight
+   413→   413→                      ? "bg-emerald-600 text-white shadow-lg"
+   414→   414→                      : "bg-card border border-border",
+   415→   415→                  ].join(" ")}
+   416→   416→                >
+   417→   417→                  <p className={`text-xs mb-2 ${p.highlight ? "text-emerald-50" : "text-muted-foreground"}`}>
+   418→   418→                    {p.label}
+   419→   419→                  </p>
+   420→   420→                  <p className={`text-3xl font-extrabold mb-2 ${p.highlight ? "text-white" : "text-emerald-600"}`}>
+   421→   421→                    {p.amount}
+   422→   422→                  </p>
+   423→   423→                  <p className={`text-xs ${p.highlight ? "text-emerald-50/90" : "text-muted-foreground"}`}>
+   424→   424→                    {p.note}
+   425→   425→                  </p>
+   426→   426→                </div>
+   427→   427→              ))}
+   428→   428→            </div>
+   429→   429→          </CardContent>
+   430→   430→        </Card>
+   431→   431→
+   432→   432→        {/* Requirements */}
+   433→   433→        <Card>
+   434→   434→          <CardContent className="p-6 md:p-8">
+   435→   435→            <div className="flex items-center gap-2 mb-4">
+   436→   436→              <ClipboardList className="h-6 w-6 text-primary" />
+   437→   437→              <h3 className="text-xl font-bold">যা যা লাগবে</h3>
+   438→   438→            </div>
+   439→   439→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   440→   440→              {requirements.map((r, i) => (
+   441→   441→                <div key={i} className="flex items-start gap-2">
+   442→   442→                  <CheckCircle2 className="h-5 w-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+   443→   443→                  <span className="text-sm">{r}</span>
+   444→   444→                </div>
+   445→   445→              ))}
+   446→   446→            </div>
+   447→   447→          </CardContent>
+   448→   448→        </Card>
+   449→   449→
+   450→   450→        {/* Registration Process */}
+   451→   451→        <Card className="border-primary/20">
+   452→   452→          <CardContent className="p-6 md:p-8">
+   453→   453→            <div className="flex items-center gap-2 mb-6">
+   454→   454→              <CreditCard className="h-6 w-6 text-primary" />
+   455→   455→              <h3 className="text-xl font-bold">রেজিস্ট্রেশন প্রক্রিয়া</h3>
+   456→   456→            </div>
+   457→   457→            <div className="space-y-4">
+   458→   458→              {[
+   459→   459→                { step: "১", title: "আবেদন ফর্ম পূরণ", desc: "নিচের ফর্মটি পূরণ করুন অথবা মেসেঞ্জারে সুন্দর করে ঠিকানা লিখে পাঠান।" },
+   460→   460→                { step: "২", title: `${toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি`, desc: "নির্দেশিত বিকাশ নম্বরে পার্সোনাল সেন্ড মানি করুন। টাকা পাঠিয়ে লাস্ট নম্বর বা স্ক্রিনশট দিন।" },
+   461→   461→                { step: "৩", title: "ডেলিভারি কনফার্মেশন", desc: "রেজিস্ট্রেশন হলে ২৪-৪৮ ঘন্টার মধ্যে ডেলিভারি পাবেন। ডেলিভারি ম্যান কল দিলে কোড দিয়ে পার্সেল রিসিভ করুন।" },
+   462→   462→                { step: "৪", title: "অ্যাডভান্স গ্রহণ ও কাজ শুরু", desc: `পার্সেলের খামের ভিতর ${toBnBDT(advancePayment)} অ্যাডভান্স পাবেন। কাজ শেষ হলে বাকি ${toBnBDT(totalSalary - advancePayment)}।` },
+   463→   463→              ].map((s, i) => (
+   464→   464→                <div key={i} className="flex items-start gap-4">
+   465→   465→                  <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm">
+   466→   466→                    {s.step}
+   467→   467→                  </div>
+   468→   468→                  <div className="pt-1">
+   469→   469→                    <p className="font-semibold">{s.title}</p>
+   470→   470→                    <p className="text-sm text-muted-foreground">{s.desc}</p>
+   471→   471→                  </div>
+   472→   472→                </div>
+   473→   473→              ))}
+   474→   474→            </div>
+   475→   475→          </CardContent>
+   476→   476→        </Card>
+   477→   477→
+   478→   478→        {/* Important Notes */}
+   479→   479→        <Card className="border-amber-500/20 bg-amber-500/5">
+   480→   480→          <CardContent className="p-6">
+   481→   481→            <div className="flex items-start gap-3">
+   482→   482→              <AlertCircle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
+   483→   483→              <div className="space-y-2 text-sm">
+   484→   484→                <p className="font-semibold text-amber-700 dark:text-amber-400">গুরুত্বপূর্ণ নোট:</p>
+   485→   485→                <ul suppressHydrationWarning className="space-y-1 text-muted-foreground">
+   486→   486→                  {importantNotes.map((n, i) => (
+   487→   487→                    <li key={i}>• {n}</li>
+   488→   488→                  ))}
+   489→   489→                </ul>
+   490→   490→              </div>
+   491→   491→            </div>
+   492→   492→          </CardContent>
+   493→   493→        </Card>
+   494→   494→
+   495→   495→        {/* Delivery Process */}
+   496→   496→        <Card className="border-cyan-500/20">
+   497→   497→          <CardContent className="p-6 md:p-8">
+   498→   498→            <div className="flex items-center gap-2 mb-4">
+   499→   499→              <Truck className="h-6 w-6 text-cyan-600" />
+   500→   500→              <h3 className="text-xl font-bold">ডেলিভারি ও পেমেন্ট প্রক্রিয়া</h3>
+   501→   501→            </div>
+   502→   502→            <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
+   503→   503→              <p suppressHydrationWarning>{deliveryProcessParagraph}</p>
+   504→   504→              <div className="flex items-start gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3 mt-3">
+   505→   505→                <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+   506→   506→                <p className="text-sm text-foreground">
+   507→   507→                  <strong>গুরুত্বপূর্ণ:</strong> ডেলিভারি ম্যান কল দিলে{" "}
+   508→   508→                  <span suppressHydrationWarning className="font-bold text-amber-600">{toBnBDT(withdrawCondition)} উইথড্র কন্ডিশনে</span>{" "}
+   509→   509→                  আমাদের অফিসে পেমেন্ট করবেন। পেমেন্ট করে লাস্ট নম্বর অথবা স্ক্রিনশট দিবেন।
+   510→   510→                </p>
+   511→   511→              </div>
+   512→   512→              <p className="text-xs italic mt-2">আপনার নম্বরে একটা কোড যাবে — কোডটি ডেলিভারি ম্যানকে দিয়ে দিবেন। ডেলিভারি ম্যান কোড দেখে আপনার পার্সেল চিনে বের করে আপনার বাসায় চলে যাবে।</p>
+   513→   513→            </div>
+   514→   514→          </CardContent>
+   515→   515→        </Card>
+   516→   516→      </div>
+   517→   517→    </section>
+   518→   518→  );
+   519→   519→}
+   520→   520→
+   521→   521→// ============================================================
+   522→   522→// APPLICATION FORM SECTION — আবেদন ফর্ম
+   523→   523→// ============================================================
+   524→   524→
+   525→   525→interface ApplicationFormProps {
+   526→   526→  registrationNumber: string;
+   527→   527→  registrationFee: number;
+   528→   528→}
+   529→   529→
+   530→   530→function ApplicationFormSection({ registrationNumber, registrationFee }: ApplicationFormProps) {
+   531→   531→  const [form, setForm] = useState({
+   532→   532→    name: "",
+   533→   533→    village: "",
+   534→   534→    thana: "",
+   535→   535→    district: "",
+   536→   536→    phone: "",
+   537→   537→  });
+   538→   538→  const [submitted, setSubmitted] = useState(false);
+   539→   539→
+   540→   540→  const handleSubmit = (e: React.FormEvent) => {
+   541→   541→    e.preventDefault();
+   542→   542→    if (!form.name || !form.village || !form.thana || !form.district || !form.phone) {
+   543→   543→      toast.error("সব তথ্য পূরণ করুন");
+   544→   544→      return;
+   545→   545→    }
+   546→   546→    setSubmitted(true);
+   547→   547→    toast.success(`আবেদন সফল! এখন ${toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি প্রদান করুন।`);
+   548→   548→  };
+   549→   549→
+   550→   550→  const copyNumber = () => {
+   551→   551→    navigator.clipboard.writeText(registrationNumber);
+   552→   552→    toast.success("নম্বর কপি হয়েছে");
+   553→   553→  };
+   554→   554→
+   555→   555→  return (
+   556→   556→    <section className="bg-muted/30 py-16">
+   557→   557→      <div className="container mx-auto px-4">
+   558→   558→        <div className="max-w-3xl mx-auto">
+   559→   559→          <div className="text-center mb-8">
+   560→   560→            <Badge className="mb-3 bg-primary/10 text-primary border-primary/20">
+   561→   561→              <ClipboardList className="h-3 w-3 mr-1" />
+   562→   562→              আবেদন ফর্ম
+   563→   563→            </Badge>
+   564→   564→            <h2 className="text-3xl md:text-4xl font-extrabold mb-3">
+   565→   565→              এখনই <span className="gradient-text">আবেদন করুন</span>
+   566→   566→            </h2>
+   567→   567→            <p suppressHydrationWarning className="text-muted-foreground">
+   568→   568→              নিচের ফর্মটি পূরণ করুন এবং {toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি প্রদান করে কাজ শুরু করুন।
+   569→   569→            </p>
+   570→   570→          </div>
+   571→   571→
+   572→   572→          {!submitted ? (
+   573→   573→            <Card>
+   574→   574→              <CardContent className="p-6 md:p-8">
+   575→   575→                <form onSubmit={handleSubmit} className="space-y-4">
+   576→   576→                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+   577→   577→                    <div className="space-y-1.5">
+   578→   578→                      <Label htmlFor="name" className="flex items-center gap-1.5">
+   579→   579→                        <User className="h-3.5 w-3.5" /> আপনার নাম *
+   580→   580→                      </Label>
+   581→   581→                      <Input
+   582→   582→                        id="name"
+   583→   583→                        value={form.name}
+   584→   584→                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+   585→   585→                        placeholder="আপনার পূর্ণ নাম"
+   586→   586→                        required
+   587→   587→                      />
+   588→   588→                    </div>
+   589→   589→                    <div className="space-y-1.5">
+   590→   590→                      <Label htmlFor="phone" className="flex items-center gap-1.5">
+   591→   591→                        <Phone className="h-3.5 w-3.5" /> ফোন নম্বর *
+   592→   592→                      </Label>
+   593→   593→                      <Input
+   594→   594→                        id="phone"
+   595→   595→                        type="tel"
+   596→   596→                        value={form.phone}
+   597→   597→                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+   598→   598→                        placeholder="01XXXXXXXXX"
+   599→   599→                        required
+   600→   600→                      />
+   601→   601→                    </div>
+   602→   602→                    <div className="space-y-1.5">
+   603→   603→                      <Label htmlFor="village" className="flex items-center gap-1.5">
+   604→   604→                        <Home className="h-3.5 w-3.5" /> গ্রামের নাম *
+   605→   605→                      </Label>
+   606→   606→                      <Input
+   607→   607→                        id="village"
+   608→   608→                        value={form.village}
+   609→   609→                        onChange={(e) => setForm({ ...form, village: e.target.value })}
+   610→   610→                        placeholder="গ্রামের নাম"
+   611→   611→                        required
+   612→   612→                      />
+   613→   613→                    </div>
+   614→   614→                    <div className="space-y-1.5">
+   615→   615→                      <Label htmlFor="thana" className="flex items-center gap-1.5">
+   616→   616→                        <MapPin className="h-3.5 w-3.5" /> থানার নাম *
+   617→   617→                      </Label>
+   618→   618→                      <Input
+   619→   619→                        id="thana"
+   620→   620→                        value={form.thana}
+   621→   621→                        onChange={(e) => setForm({ ...form, thana: e.target.value })}
+   622→   622→                        placeholder="থানার নাম"
+   623→   623→                        required
+   624→   624→                      />
+   625→   625→                    </div>
+   626→   626→                  </div>
+   627→   627→                  <div className="space-y-1.5">
+   628→   628→                    <Label htmlFor="district" className="flex items-center gap-1.5">
+   629→   629→                      <MapPin className="h-3.5 w-3.5" /> জেলার নাম *
+   630→   630→                    </Label>
+   631→   631→                    <select
+   632→   632→                      id="district"
+   633→   633→                      value={form.district}
+   634→   634→                      onChange={(e) => setForm({ ...form, district: e.target.value })}
+   635→   635→                      required
+   636→   636→                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+   637→   637→                    >
+   638→   638→                      <option value="">জেলা নির্বাচন করুন</option>
+   639→   639→                      {DISTRICTS.map((d) => (
+   640→   640→                        <option key={d} value={d}>{d}</option>
+   641→   641→                      ))}
+   642→   642→                    </select>
+   643→   643→                  </div>
+   644→   644→                  <Button type="submit" size="lg" className="w-full h-12">
+   645→   645→                    আবেদন জমা দিন
+   646→   646→                    <ArrowRight className="ml-2 h-4 w-4" />
+   647→   647→                  </Button>
+   648→   648→                </form>
+   649→   649→              </CardContent>
+   650→   650→            </Card>
+   651→   651→          ) : (
+   652→   652→            <Card className="border-emerald-500/30">
+   653→   653→              <CardContent className="p-6 md:p-8">
+   654→   654→                <div className="text-center mb-6">
+   655→   655→                  <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10">
+   656→   656→                    <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+   657→   657→                  </div>
+   658→   658→                  <h3 className="text-2xl font-bold mb-2">আবেদন গ্রহণ করা হয়েছে!</h3>
+   659→   659→                  <p suppressHydrationWarning className="text-muted-foreground">
+   660→   660→                    এখন {toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি প্রদান করুন এবং কনফার্মেশন পান।
+   661→   661→                  </p>
+   662→   662→                </div>
+   663→   663→
+   664→   664→                {/* Payment Instructions */}
+   665→   665→                <div className="rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-5 mb-6">
+   666→   666→                  <div className="flex items-center justify-between mb-3">
+   667→   667→                    <div>
+   668→   668→                      <p className="text-xs text-muted-foreground mb-1">বিকাশ পার্সোনাল নম্বর</p>
+   669→   669→                      <p suppressHydrationWarning className="text-2xl font-bold tracking-wider">{registrationNumber}</p>
+   670→   670→                    </div>
+   671→   671→                    <Button variant="outline" size="sm" onClick={copyNumber}>
+   672→   672→                      <Copy className="h-3.5 w-3.5 mr-1" /> কপি
+   673→   673→                    </Button>
+   674→   674→                  </div>
+   675→   675→                  <div className="flex items-center justify-between pt-3 border-t border-emerald-500/20">
+   676→   676→                    <span className="text-sm text-muted-foreground">রেজিস্ট্রেশন ফি</span>
+   677→   677→                    <span suppressHydrationWarning className="text-xl font-bold text-emerald-600">{toBnBDT(registrationFee)}</span>
+   678→   678→                  </div>
+   679→   679→                </div>
+   680→   680→
+   681→   681→                {/* Summary */}
+   682→   682→                <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-sm mb-6">
+   683→   683→                  <p className="font-semibold mb-2">আপনার তথ্য:</p>
+   684→   684→                  <div className="grid grid-cols-2 gap-2 text-muted-foreground">
+   685→   685→                    <span>নাম:</span><span className="font-medium text-foreground">{form.name}</span>
+   686→   686→                    <span>ফোন:</span><span className="font-medium text-foreground">{form.phone}</span>
+   687→   687→                    <span>গ্রাম:</span><span className="font-medium text-foreground">{form.village}</span>
+   688→   688→                    <span>থানা:</span><span className="font-medium text-foreground">{form.thana}</span>
+   689→   689→                    <span>জেলা:</span><span className="font-medium text-foreground">{form.district}</span>
+   690→   690→                  </div>
+   691→   691→                </div>
+   692→   692→
+   693→   693→                <div className="flex items-start gap-2 mb-6">
+   694→   694→                  <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+   695→   695→                  <p className="text-xs text-muted-foreground">
+   696→   696→                    টাকা পাঠিয়ে লাস্ট নম্বর অথবা একটি স্ক্রিনশট আমাদের WhatsApp/Messenger-এ পাঠান। রেজিস্ট্রেশন কনফার্ম হলে ২৪-৪৮ ঘন্টার মধ্যে ডেলিভারি পাবেন।
+   697→   697→                  </p>
+   698→   698→                </div>
+   699→   699→
+   700→   700→                <div className="flex flex-col sm:flex-row gap-3">
+   701→   701→                  <Button className="flex-1 h-11" onClick={() => navigateTo("contact")}>
+   702→   702→                    <Phone className="h-4 w-4 mr-2" /> যোগাযোগ করুন
+   703→   703→                  </Button>
+   704→   704→                  <Button variant="outline" className="flex-1 h-11" onClick={() => setSubmitted(false)}>
+   705→   705→                    আবার আবেদন করুন
+   706→   706→                  </Button>
+   707→   707→                </div>
+   708→   708→              </CardContent>
+   709→   709→            </Card>
+   710→   710→          )}
+   711→   711→        </div>
+   712→   712→      </div>
+   713→   713→    </section>
+   714→   714→  );
+   715→   715→}
+   716→   716→

@@ -1,0 +1,2002 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useState, useCallback } from "react";
+     4→import { useSession } from "next-auth/react";
+     5→import { toast } from "sonner";
+     6→import {
+     7→  LayoutDashboard,
+     8→  Users,
+     9→  MessageSquare,
+    10→  Bot,
+    11→  Wallet,
+    12→  Bell,
+    13→  Video,
+    14→  ShieldAlert,
+    15→  BrainCircuit,
+    16→  Settings,
+    17→  ScrollText,
+    18→  ServerCog,
+    19→  ShieldX,
+    20→  Home,
+    21→  Search,
+    22→  Plus,
+    23→  Pencil,
+    24→  Trash2,
+    25→  Check,
+    26→  X,
+    27→  ChevronDown,
+    28→  ChevronLeft,
+    29→  ChevronRight,
+    30→  ChevronUp,
+    31→  GripVertical,
+    32→  Images,
+    33→  ImagePlus,
+    34→  Link2,
+    35→  Loader2,
+    36→  ClipboardList,
+    37→  RefreshCw,
+    38→  RotateCcw,
+    39→  Sparkles,
+    40→  TrendingUp,
+    41→  AlertTriangle,
+    42→  CircleDot,
+    43→  Activity,
+    44→  PlayCircle,
+    45→  Youtube,
+    46→  LayoutList,
+    47→  Contact,
+    48→  MessageCircle,
+    49→  Send,
+    50→  Phone,
+    51→  Mail,
+    52→  Eye,
+    53→  KeyRound,
+    54→} from "lucide-react";
+    55→import {
+    56→  BarChart,
+    57→  Bar,
+    58→  XAxis,
+    59→  YAxis,
+    60→  CartesianGrid,
+    61→  Tooltip,
+    62→  ResponsiveContainer,
+    63→  Cell,
+    64→} from "recharts";
+    65→
+    66→import { Button } from "@/components/ui/button";
+    67→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+    68→import { Input } from "@/components/ui/input";
+    69→import { Textarea } from "@/components/ui/textarea";
+    70→import { Label } from "@/components/ui/label";
+    71→import { Badge } from "@/components/ui/badge";
+    72→import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+    73→import {
+    74→  Dialog,
+    75→  DialogContent,
+    76→  DialogDescription,
+    77→  DialogFooter,
+    78→  DialogHeader,
+    79→  DialogTitle,
+    80→} from "@/components/ui/dialog";
+    81→import {
+    82→  Sheet,
+    83→  SheetContent,
+    84→  SheetHeader,
+    85→  SheetTitle,
+    86→  SheetTrigger,
+    87→} from "@/components/ui/sheet";
+    88→import {
+    89→  Select,
+    90→  SelectContent,
+    91→  SelectItem,
+    92→  SelectTrigger,
+    93→  SelectValue,
+    94→} from "@/components/ui/select";
+    95→import { Switch } from "@/components/ui/switch";
+    96→import { Separator } from "@/components/ui/separator";
+    97→import { ScrollArea } from "@/components/ui/scroll-area";
+    98→import {
+    99→  Table,
+   100→  TableBody,
+   101→  TableCell,
+   102→  TableHead,
+   103→  TableHeader,
+   104→  TableRow,
+   105→} from "@/components/ui/table";
+   106→import {
+   107→  AlertDialog,
+   108→  AlertDialogAction,
+   109→  AlertDialogCancel,
+   110→  AlertDialogContent,
+   111→  AlertDialogDescription,
+   112→  AlertDialogFooter,
+   113→  AlertDialogHeader,
+   114→  AlertDialogTitle,
+   115→} from "@/components/ui/alert-dialog";
+   116→
+   117→import { ApiKeysTab } from "@/components/admin/api-keys-tab";
+   118→import { navigateTo } from "@/lib/store";
+   119→import { formatBDT, formatDate, timeAgo, generateAvatar, getAvatarColor } from "@/lib/format";
+   120→import { DISTRICTS } from "@/lib/constants";
+   121→
+   122→// ============================================================
+   123→// Types
+   124→// ============================================================
+   125→
+   126→type AdminTab =
+   127→  | "dashboard"
+   128→  | "applications"
+   129→  | "users"
+   130→  | "posts"
+   131→  | "bots"
+   132→  | "salary"
+   133→  | "salary-notifications"
+   134→  | "videos"
+   135→  | "home-sections"
+   136→  | "contact-methods"
+   137→  | "bad-words"
+   138→  | "api-keys"
+   139→  | "ai-settings"
+   140→  | "settings"
+   141→  | "cron-logs"
+   142→  | "system";
+   143→
+   144→interface DashboardStats {
+   145→  users: Record<string, number>;
+   146→  totalUsers: number;
+   147→  totalPosts: number;
+   148→  pendingPosts: number;
+   149→  totalBotUsers: number;
+   150→  totalSalaryPaid: number;
+   151→  totalReports: number;
+   152→  pendingReports: number;
+   153→  recentActivity: Array<{
+   154→    id: string;
+   155→    action: string;
+   156→    entity: string | null;
+   157→    entityId: string | null;
+   158→    createdAt: string;
+   159→    user: { id: string; name: string | null; image: string | null } | null;
+   160→  }>;
+   161→  recentCronLogs: Array<{
+   162→    id: string;
+   163→    jobName: string;
+   164→    status: string;
+   165→    message: string | null;
+   166→    duration: number | null;
+   167→    createdAt: string;
+   168→    botUser: { id: string; name: string } | null;
+   169→  }>;
+   170→  postsOverTime: Array<{ date: string; label: string; posts: number; pending: number; published: number }>;
+   171→}
+   172→
+   173→interface AdminUser {
+   174→  id: string;
+   175→  email: string;
+   176→  name: string | null;
+   177→  role: string;
+   178→  image: string | null;
+   179→  phone: string | null;
+   180→  district: string | null;
+   181→  isBanned: boolean;
+   182→  isBot: boolean;
+   183→  createdAt: string;
+   184→  _count: { posts: number };
+   185→}
+   186→
+   187→interface AdminPost {
+   188→  id: string;
+   189→  content: string;
+   190→  status: string;
+   191→  isBotPost: boolean;
+   192→  likeCount: number;
+   193→  commentCount: number;
+   194→  reportCount: number;
+   195→  createdAt: string;
+   196→  author: { id: string; name: string | null; image: string | null; district: string | null; isBot: boolean; role: string };
+   197→  botUser: { id: string; name: string; image: string | null } | null;
+   198→  images: { id: string; imageUrl: string; altText: string | null }[];
+   199→  _count: { comments: number; likes: number; reports: number };
+   200→}
+   201→
+   202→interface AdminBot {
+   203→  id: string;
+   204→  name: string;
+   205→  image: string | null;
+   206→  address: string | null;
+   207→  district: string | null;
+   208→  salary: number;
+   209→  salaryDate: string | null;
+   210→  bio: string | null;
+   211→  geminiPrompt: string;
+   212→  isActive: boolean;
+   213→  postCount: number;
+   214→  createdAt: string;
+   215→  _count: { botPosts: number; bloggerSources: number; cronLogs: number };
+   216→}
+   217→
+   218→interface SalaryEntry {
+   219→  id: string;
+   220→  name: string;
+   221→  address: string;
+   222→  district: string | null;
+   223→  salary: number;
+   224→  date: string;
+   225→  isActive: boolean;
+   226→  createdAt: string;
+   227→  user: { id: string; name: string | null; email: string } | null;
+   228→}
+   229→
+   230→interface SalaryNotification {
+   231→  id: string;
+   232→  name: string;
+   233→  address: string;
+   234→  salary: number;
+   235→  isActive: boolean;
+   236→  createdAt: string;
+   237→}
+   238→
+   239→interface AdminVideo {
+   240→  id: string;
+   241→  url: string;
+   242→  videoId: string;
+   243→  title: string;
+   244→  description: string | null;
+   245→  thumbnail: string;
+   246→  category: string | null;
+   247→  views: number;
+   248→  isActive: boolean;
+   249→  createdAt: string;
+   250→}
+   251→
+   252→interface BadWord {
+   253→  id: string;
+   254→  word: string;
+   255→  language: string;
+   256→  pattern: string | null;
+   257→  isActive: boolean;
+   258→  createdAt: string;
+   259→}
+   260→
+   261→interface AiSettings {
+   262→  id: string;
+   263→  geminiApiKey: string;
+   264→  defaultTemp: number;
+   265→  safetyEnabled: boolean;
+   266→  maxTokens: number;
+   267→  textPostPrompt: string;
+   268→  photoPostPrompt: string;
+   269→  autoReplyPrompt: string;
+   270→  fallbackPrompt: string;
+   271→  replyTone: string;
+   272→  replyMaxLength: number;
+   273→  replyAllowedStyles: string;
+   274→  replyForbiddenStyles: string;
+   275→  replyContext: string;
+   276→  replyIntervalHours: number;
+   277→  autoReplyEnabled: boolean;
+   278→  isActive: boolean;
+   279→}
+   280→
+   281→interface CronLog {
+   282→  id: string;
+   283→  jobName: string;
+   284→  status: string;
+   285→  message: string | null;
+   286→  duration: number | null;
+   287→  createdAt: string;
+   288→  botUser: { id: string; name: string } | null;
+   289→}
+   290→
+   291→// ============================================================
+   292→// Helpers
+   293→// ============================================================
+   294→
+   295→const CRON_SECRET = "parcelwork-cron-secret";
+   296→
+   297→async function api<T = unknown>(url: string, options?: RequestInit): Promise<T> {
+   298→  const res = await fetch(url, {
+   299→    ...options,
+   300→    headers: { "Content-Type": "application/json", ...(options?.headers || {}) },
+   301→  });
+   302→  const data = await res.json().catch(() => ({}));
+   303→  if (!res.ok) {
+   304→    const msg = (data as { error?: string }).error || `Request failed (${res.status})`;
+   305→    throw new Error(msg);
+   306→  }
+   307→  return data as T;
+   308→}
+   309→
+   310→function StatusBadge({ status }: { status: string }) {
+   311→  const styles: Record<string, string> = {
+   312→    PUBLISHED: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400",
+   313→    PENDING: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400",
+   314→    REJECTED: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400",
+   315→    ARCHIVED: "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-400",
+   316→    SUCCESS: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400",
+   317→    FAILED: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400",
+   318→    RUNNING: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-400",
+   319→  };
+   320→  return (
+   321→    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${styles[status] || "bg-muted text-muted-foreground"}`}>
+   322→      {status}
+   323→    </span>
+   324→  );
+   325→}
+   326→
+   327→function RoleBadge({ role }: { role: string }) {
+   328→  const styles: Record<string, string> = {
+   329→    ADMIN: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400",
+   330→    MODERATOR: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400",
+   331→    USER: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400",
+   332→    BOT: "bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-400",
+   333→  };
+   334→  return (
+   335→    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${styles[role] || "bg-muted text-muted-foreground"}`}>
+   336→      {role}
+   337→    </span>
+   338→  );
+   339→}
+   340→
+   341→function Pagination({
+   342→  page,
+   343→  totalPages,
+   344→  onChange,
+   345→}: {
+   346→  page: number;
+   347→  totalPages: number;
+   348→  onChange: (p: number) => void;
+   349→}) {
+   350→  if (totalPages <= 1) return null;
+   351→  return (
+   352→    <div className="flex items-center justify-end gap-2 mt-4">
+   353→      <Button
+   354→        variant="outline"
+   355→        size="sm"
+   356→        disabled={page <= 1}
+   357→        onClick={() => onChange(page - 1)}
+   358→      >
+   359→        <ChevronLeft className="h-4 w-4" /> Prev
+   360→      </Button>
+   361→      <span className="text-sm text-muted-foreground">
+   362→        Page {page} of {totalPages}
+   363→      </span>
+   364→      <Button
+   365→        variant="outline"
+   366→        size="sm"
+   367→        disabled={page >= totalPages}
+   368→        onClick={() => onChange(page + 1)}
+   369→      >
+   370→        Next <ChevronRight className="h-4 w-4" />
+   371→      </Button>
+   372→    </div>
+   373→  );
+   374→}
+   375→
+   376→function EmptyState({ message, icon }: { message: string; icon?: React.ReactNode }) {
+   377→  return (
+   378→    <div className="flex flex-col items-center justify-center gap-2 py-10 text-muted-foreground">
+   379→      {icon ?? <CircleDot className="h-6 w-6 opacity-50" />}
+   380→      <p className="text-sm">{message}</p>
+   381→    </div>
+   382→  );
+   383→}
+   384→
+   385→function LoadingState({ message = "Loading..." }: { message?: string }) {
+   386→  return (
+   387→    <div className="flex items-center justify-center gap-2 py-10 text-muted-foreground">
+   388→      <Loader2 className="h-5 w-5 animate-spin" />
+   389→      <span className="text-sm">{message}</span>
+   390→    </div>
+   391→  );
+   392→}
+   393→
+   394→// Bengali numeral + month formatter for salary dates.
+   395→// Returns "১৫ জুলাই" (or "১৫ জুলাই ২০২৪" with year).
+   396→const BN_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
+   397→const BN_MONTHS = [
+   398→  "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+   399→  "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর",
+   400→];
+   401→
+   402→function toBengaliNumber(n: number): string {
+   403→  return String(n).split("").map((c) => (/[0-9]/.test(c) ? BN_DIGITS[Number(c)] : c)).join("");
+   404→}
+   405→
+   406→function formatBengaliDate(date: string | Date | null, opts?: { withYear?: boolean }): string {
+   407→  if (!date) return "—";
+   408→  const d = typeof date === "string" ? new Date(date) : date;
+   409→  if (isNaN(d.getTime())) return "—";
+   410→  const day = toBengaliNumber(d.getDate());
+   411→  const month = BN_MONTHS[d.getMonth()];
+   412→  if (opts?.withYear) return `${day} ${month} ${toBengaliNumber(d.getFullYear())}`;
+   413→  return `${day} ${month}`;
+   414→}
+   415→
+   416→// Format a Date/string as YYYY-MM-DD for <input type="date">.
+   417→function toDateInputValue(date: string | Date | null): string {
+   418→  if (!date) return "";
+   419→  const d = typeof date === "string" ? new Date(date) : date;
+   420→  if (isNaN(d.getTime())) return "";
+   421→  const yyyy = d.getFullYear();
+   422→  const mm = String(d.getMonth() + 1).padStart(2, "0");
+   423→  const dd = String(d.getDate()).padStart(2, "0");
+   424→  return `${yyyy}-${mm}-${dd}`;
+   425→}
+   426→
+   427→// ============================================================
+   428→// Navigation items
+   429→// ============================================================
+   430→
+   431→const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ElementType; adminOnly?: boolean }[] = [
+   432→  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+   433→  { id: "applications", label: "Applications", icon: ClipboardList },
+   434→  { id: "users", label: "Users", icon: Users },
+   435→  { id: "posts", label: "Community Posts", icon: MessageSquare },
+   436→  { id: "bots", label: "Bot Users", icon: Bot },
+   437→  { id: "salary", label: "Salary Management", icon: Wallet },
+   438→  { id: "salary-notifications", label: "Salary Notifications", icon: Bell },
+   439→  { id: "videos", label: "Video Gallery", icon: Video },
+   440→  { id: "home-sections", label: "Home Sections", icon: LayoutList },
+   441→  { id: "contact-methods", label: "Contact Methods", icon: Contact },
+   442→  { id: "bad-words", label: "Bad Words", icon: ShieldAlert },
+   443→  { id: "api-keys", label: "API Keys", icon: KeyRound, adminOnly: true },
+   444→  { id: "ai-settings", label: "AI Settings", icon: BrainCircuit, adminOnly: true },
+   445→  { id: "settings", label: "Site Settings", icon: Settings },
+   446→  { id: "cron-logs", label: "Cron Logs", icon: ScrollText },
+   447→  { id: "system", label: "System Info", icon: ServerCog, adminOnly: true },
+   448→];
+   449→
+   450→// ============================================================
+   451→// MAIN COMPONENT
+   452→// ============================================================
+   453→
+   454→export function AdminView() {
+   455→  const { data: session, status } = useSession();
+   456→  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
+   457→  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+   458→
+   459→  const role = session?.user?.role;
+   460→  const isStaff = role === "ADMIN" || role === "MODERATOR";
+   461→  const isAdmin = role === "ADMIN";
+   462→
+   463→  // Filter nav items by role
+   464→  const visibleNav = useMemo(
+   465→    () => NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin),
+   466→    [isAdmin]
+   467→  );
+   468→
+   469→  // Derive the effective tab: if current tab is admin-only and user isn't admin, fall back
+   470→  const activeTabItem = NAV_ITEMS.find((i) => i.id === activeTab);
+   471→  const effectiveTab: AdminTab =
+   472→    activeTabItem && (!activeTabItem.adminOnly || isAdmin)
+   473→      ? activeTab
+   474→      : "dashboard";
+   475→
+   476→  if (status === "loading") {
+   477→    return (
+   478→      <div className="flex min-h-[60vh] items-center justify-center">
+   479→        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+   480→      </div>
+   481→    );
+   482→  }
+   483→
+   484→  if (!session || !isStaff) {
+   485→    return <AccessDenied />;
+   486→  }
+   487→
+   488→  return (
+   489→    <div className="min-h-screen bg-muted/30">
+   490→      {/* Top bar */}
+   491→      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+   492→        <div className="container mx-auto flex h-14 items-center justify-between px-4">
+   493→          <div className="flex items-center gap-3">
+   494→            <Button
+   495→              variant="ghost"
+   496→              size="sm"
+   497→              className="md:hidden"
+   498→              onClick={() => setMobileNavOpen(true)}
+   499→              aria-label="Open navigation"
+   500→            >
+   501→              <LayoutDashboard className="h-5 w-5" />
+   502→            </Button>
+   503→            <div className="flex items-center gap-2">
+   504→              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+   505→                <ShieldAlert className="h-4 w-4" />
+   506→              </div>
+   507→              <div>
+   508→                <p className="text-sm font-semibold leading-none">Admin Console</p>
+   509→                <p className="text-xs text-muted-foreground">ParcelWork BD</p>
+   510→              </div>
+   511→            </div>
+   512→          </div>
+   513→          <div className="flex items-center gap-2">
+   514→            <RoleBadge role={role || "USER"} />
+   515→            <Avatar className="h-7 w-7">
+   516→              <AvatarImage src={session.user.image || undefined} alt={session.user.name || "user"} />
+   517→              <AvatarFallback className="text-xs">
+   518→                {session.user.name ? generateAvatar(session.user.name) : "U"}
+   519→              </AvatarFallback>
+   520→            </Avatar>
+   521→          </div>
+   522→        </div>
+   523→      </header>
+   524→
+   525→      <div className="container mx-auto flex gap-4 px-4 py-4">
+   526→        {/* Desktop sidebar */}
+   527→        <aside className="hidden md:flex w-60 shrink-0 flex-col">
+   528→          <nav className="sticky top-[4.5rem] flex flex-col gap-1">
+   529→            {visibleNav.map((item) => {
+   530→              const Icon = item.icon;
+   531→              const active = effectiveTab === item.id;
+   532→              return (
+   533→                <button
+   534→                  key={item.id}
+   535→                  onClick={() => setActiveTab(item.id)}
+   536→                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+   537→                    active
+   538→                      ? "bg-primary text-primary-foreground shadow-sm"
+   539→                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+   540→                  }`}
+   541→                >
+   542→                  <Icon className="h-4 w-4" />
+   543→                  {item.label}
+   544→                </button>
+   545→              );
+   546→            })}
+   547→            <Separator className="my-2" />
+   548→            <button
+   549→              onClick={() => navigateTo("home")}
+   550→              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+   551→            >
+   552→              <Home className="h-4 w-4" />
+   553→              Back to Site
+   554→            </button>
+   555→          </nav>
+   556→        </aside>
+   557→
+   558→        {/* Mobile drawer */}
+   559→        <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+   560→          <SheetContent side="left" className="w-64 p-0">
+   561→            <SheetHeader className="px-4 pt-4">
+   562→              <SheetTitle className="text-left">Navigation</SheetTitle>
+   563→            </SheetHeader>
+   564→            <nav className="flex flex-col gap-1 px-3 pb-6">
+   565→              {visibleNav.map((item) => {
+   566→                const Icon = item.icon;
+   567→                const active = effectiveTab === item.id;
+   568→                return (
+   569→                  <button
+   570→                    key={item.id}
+   571→                    onClick={() => {
+   572→                      setActiveTab(item.id);
+   573→                      setMobileNavOpen(false);
+   574→                    }}
+   575→                    className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+   576→                      active
+   577→                        ? "bg-primary text-primary-foreground"
+   578→                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+   579→                    }`}
+   580→                  >
+   581→                    <Icon className="h-4 w-4" />
+   582→                    {item.label}
+   583→                  </button>
+   584→                );
+   585→              })}
+   586→              <Separator className="my-2" />
+   587→              <button
+   588→                onClick={() => navigateTo("home")}
+   589→                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+   590→              >
+   591→                <Home className="h-4 w-4" />
+   592→                Back to Site
+   593→              </button>
+   594→            </nav>
+   595→          </SheetContent>
+   596→        </Sheet>
+   597→
+   598→        {/* Main content */}
+   599→        <main className="flex-1 min-w-0">
+   600→          {effectiveTab === "dashboard" && <DashboardTab />}
+   601→          {effectiveTab === "applications" && <ApplicationsTab />}
+   602→          {effectiveTab === "users" && <UsersTab isAdmin={isAdmin} />}
+   603→          {effectiveTab === "posts" && <PostsTab />}
+   604→          {effectiveTab === "bots" && <BotsTab />}
+   605→          {effectiveTab === "salary" && <SalaryTab />}
+   606→          {effectiveTab === "salary-notifications" && <SalaryNotificationsTab />}
+   607→          {effectiveTab === "videos" && <VideosTab />}
+   608→          {effectiveTab === "home-sections" && <HomeSectionsTab />}
+   609→          {effectiveTab === "contact-methods" && <ContactMethodsTab />}
+   610→          {effectiveTab === "bad-words" && <BadWordsTab />}
+   611→          {effectiveTab === "api-keys" && isAdmin && <ApiKeysTab />}
+   612→          {effectiveTab === "ai-settings" && isAdmin && <AiSettingsTab />}
+   613→          {effectiveTab === "settings" && <SiteSettingsTab />}
+   614→          {effectiveTab === "cron-logs" && <CronLogsTab />}
+   615→          {effectiveTab === "system" && isAdmin && <SystemTab />}
+   616→        </main>
+   617→      </div>
+   618→    </div>
+   619→  );
+   620→}
+   621→
+   622→// ============================================================
+   623→// Access Denied
+   624→// ============================================================
+   625→
+   626→function AccessDenied() {
+   627→  return (
+   628→    <div className="container mx-auto flex min-h-[60vh] items-center justify-center px-4">
+   629→      <Card className="max-w-md w-full">
+   630→        <CardHeader className="text-center">
+   631→          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 dark:bg-rose-950">
+   632→            <ShieldX className="h-7 w-7 text-rose-600 dark:text-rose-400" />
+   633→          </div>
+   634→          <CardTitle className="text-xl">Access Denied</CardTitle>
+   635→          <CardDescription>
+   636→            You don&apos;t have permission to view the admin console.
+   637→            This area is restricted to administrators and moderators.
+   638→          </CardDescription>
+   639→        </CardHeader>
+   640→        <CardContent className="flex justify-center">
+   641→          <Button onClick={() => navigateTo("home")}>
+   642→            <Home className="h-4 w-4 mr-2" /> Go Home
+   643→          </Button>
+   644→        </CardContent>
+   645→      </Card>
+   646→    </div>
+   647→  );
+   648→}
+   649→
+   650→// ============================================================
+   651→// APPLICATIONS TAB — registration applications from the How It Works form
+   652→// ============================================================
+   653→
+   654→interface Application {
+   655→  id: string;
+   656→  createdAt: string;
+   657→  userId: string;
+   658→  user: {
+   659→    id: string;
+   660→    name: string | null;
+   661→    email: string;
+   662→    phone: string | null;
+   663→    role: string;
+   664→    image: string | null;
+   665→    isBanned: boolean;
+   666→    isApproved: boolean;
+   667→    district: string | null;
+   668→    address: string | null;
+   669→    bio: string | null;
+   670→    createdAt: string;
+   671→  } | null;
+   672→  details: {
+   673→    name?: string;
+   674→    phone?: string;
+   675→    village?: string;
+   676→    thana?: string;
+   677→    district?: string;
+   678→    photoUrl?: string;
+   679→    voterIdUrl?: string;
+   680→    transactionId?: string;
+   681→    paymentScreenshotUrl?: string;
+   682→    address?: string;
+   683→    raw?: string;
+   684→  };
+   685→}
+   686→
+   687→function ApplicationsTab() {
+   688→  const [applications, setApplications] = useState<Application[]>([]);
+   689→  const [loading, setLoading] = useState(true);
+   690→  const [selected, setSelected] = useState<Application | null>(null);
+   691→
+   692→  const load = useCallback(async () => {
+   693→    setLoading(true);
+   694→    try {
+   695→      const data = await api<{ applications: Application[] }>("/api/admin/applications");
+   696→      setApplications(data.applications || []);
+   697→    } catch (e) {
+   698→      toast.error(e instanceof Error ? e.message : "Failed to load applications");
+   699→    } finally {
+   700→      setLoading(false);
+   701→    }
+   702→  }, []);
+   703→
+   704→  useEffect(() => {
+   705→    load();
+   706→  }, [load]);
+   707→
+   708→  const formatTime = (iso: string) => {
+   709→    const d = new Date(iso);
+   710→    return d.toLocaleString("bn-BD", {
+   711→      day: "numeric",
+   712→      month: "short",
+   713→      year: "numeric",
+   714→      hour: "2-digit",
+   715→      minute: "2-digit",
+   716→    });
+   717→  };
+   718→
+   719→  const [actionLoading, setActionLoading] = useState<string | null>(null);
+   720→
+   721→  const handleApprove = async (appId: string) => {
+   722→    setActionLoading(appId + "-approve");
+   723→    try {
+   724→      await api(`/api/admin/applications/${appId}/approve`, { method: "POST" });
+   725→      toast.success("আবেদন অনুমোদিত হয়েছে");
+   726→      await load();
+   727→    } catch (e) {
+   728→      toast.error(e instanceof Error ? e.message : "অনুমোদন ব্যর্থ");
+   729→    } finally {
+   730→      setActionLoading(null);
+   731→    }
+   732→  };
+   733→
+   734→  const handleReject = async (appId: string) => {
+   735→    if (!confirm("এই আবেদন প্রত্যাখ্যান করতে চান? ইউজার লগইন করতে পারবে না।")) return;
+   736→    setActionLoading(appId + "-reject");
+   737→    try {
+   738→      await api(`/api/admin/applications/${appId}/reject`, { method: "POST" });
+   739→      toast.success("আবেদন প্রত্যাখ্যাত হয়েছে");
+   740→      await load();
+   741→    } catch (e) {
+   742→      toast.error(e instanceof Error ? e.message : "প্রত্যাখ্যান ব্যর্থ");
+   743→    } finally {
+   744→      setActionLoading(null);
+   745→    }
+   746→  };
+   747→
+   748→  if (loading) return <LoadingState message="আবেদন লোড হচ্ছে..." />;
+   749→
+   750→  return (
+   751→    <div className="space-y-4">
+   752→      <div className="flex items-center justify-between">
+   753→        <div>
+   754→          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+   755→            <ClipboardList className="h-6 w-6 text-primary" /> আবেদন তালিকা
+   756→          </h1>
+   757→          <p className="text-sm text-muted-foreground">
+   758→            How It Works পেজের আবেদন ফর্ম থেকে আসা সব রেজিস্ট্রেশন আবেদন — অনুমোদন করলে ইউজার লগইন করতে পারবে
+   759→          </p>
+   760→        </div>
+   761→        <Button variant="outline" size="sm" onClick={load}>
+   762→          <RefreshCw className="h-4 w-4 mr-1" /> রিফ্রেশ
+   763→        </Button>
+   764→      </div>
+   765→
+   766→      {applications.length === 0 ? (
+   767→        <EmptyState
+   768→          message="কোনো আবেদন নেই"
+   769→          icon={<ClipboardList className="h-12 w-12 mx-auto text-muted-foreground" />}
+   770→        />
+   771→      ) : (
+   772→        <div className="space-y-3">
+   773→          {applications.map((app) => {
+   774→            const isApproved = app.user?.isApproved;
+   775→            const isBanned = app.user?.isBanned;
+   776→            const isPending = !isApproved && !isBanned;
+   777→            return (
+   778→              <Card key={app.id} className="hover:shadow-md transition-shadow">
+   779→                <CardContent className="p-4">
+   780→                  <div className="flex flex-wrap items-start justify-between gap-3">
+   781→                    <div className="min-w-0 flex-1 space-y-1">
+   782→                      <div className="flex items-center gap-2 flex-wrap">
+   783→                        <span className="font-bold text-base">{app.details.name || app.user?.name || "—"}</span>
+   784→                        {isPending && (
+   785→                          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]">
+   786→                            ⏳ অপেক্ষমাণ
+   787→                          </Badge>
+   788→                        )}
+   789→                        {isApproved && (
+   790→                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 text-[10px]">
+   791→                            ✓ অনুমোদিত
+   792→                          </Badge>
+   793→                        )}
+   794→                        {isBanned && (
+   795→                          <Badge variant="destructive" className="text-[10px]">
+   796→                            ✗ প্রত্যাখ্যাত
+   797→                          </Badge>
+   798→                        )}
+   799→                      </div>
+   800→                      <div className="text-sm text-muted-foreground space-y-0.5">
+   801→                        <p>📞 {app.details.phone || app.user?.phone || "—"}</p>
+   802→                        <p>📍 {app.details.village ? `${app.details.village}, ` : ""}{app.details.thana ? `${app.details.thana}, ` : ""}{app.details.district || app.user?.district || "—"}</p>
+   803→                        {app.details.transactionId && (
+   804→                          <p>💳 TrxID: <span className="font-mono font-semibold text-foreground">{app.details.transactionId}</span></p>
+   805→                        )}
+   806→                      </div>
+   807→                      <p className="text-xs text-muted-foreground/70">{formatTime(app.createdAt)}</p>
+   808→                    </div>
+   809→                    <div className="flex flex-col items-end gap-2 shrink-0">
+   810→                      <div className="flex items-center gap-2">
+   811→                        {app.details.photoUrl && (
+   812→                          <img
+   813→                            src={app.details.photoUrl}
+   814→                            alt="ছবি"
+   815→                            className="h-12 w-12 rounded-lg object-cover ring-1 ring-border"
+   816→                          />
+   817→                        )}
+   818→                        <Button size="sm" variant="outline" onClick={() => setSelected(app)}>
+   819→                          বিস্তারিত
+   820→                        </Button>
+   821→                      </div>
+   822→                      {isPending && (
+   823→                        <div className="flex gap-2">
+   824→                          <Button
+   825→                            size="sm"
+   826→                            className="bg-emerald-600 hover:bg-emerald-700 text-white h-8"
+   827→                            disabled={actionLoading === app.id + "-approve"}
+   828→                            onClick={() => handleApprove(app.id)}
+   829→                          >
+   830→                            {actionLoading === app.id + "-approve" ? (
+   831→                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+   832→                            ) : (
+   833→                              <><Check className="h-3.5 w-3.5 mr-1" /> অনুমোদন</>
+   834→                            )}
+   835→                          </Button>
+   836→                          <Button
+   837→                            size="sm"
+   838→                            variant="destructive"
+   839→                            className="h-8"
+   840→                            disabled={actionLoading === app.id + "-reject"}
+   841→                            onClick={() => handleReject(app.id)}
+   842→                          >
+   843→                            {actionLoading === app.id + "-reject" ? (
+   844→                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+   845→                            ) : (
+   846→                              <><X className="h-3.5 w-3.5 mr-1" /> প্রত্যাখ্যান</>
+   847→                            )}
+   848→                          </Button>
+   849→                        </div>
+   850→                      )}
+   851→                    </div>
+   852→                  </div>
+   853→                </CardContent>
+   854→              </Card>
+   855→            );
+   856→          })}
+   857→        </div>
+   858→      )}
+   859→
+   860→      {/* Detail Dialog */}
+   861→      {selected && (
+   862→        <div
+   863→          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+   864→          onClick={() => setSelected(null)}
+   865→        >
+   866→          <div
+   867→            className="bg-background rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+   868→            onClick={(e) => e.stopPropagation()}
+   869→          >
+   870→            <div className="sticky top-0 bg-background border-b p-4 flex items-center justify-between">
+   871→              <h2 className="text-lg font-bold">আবেদন বিস্তারিত</h2>
+   872→              <Button variant="ghost" size="icon" onClick={() => setSelected(null)}>
+   873→                <X className="h-5 w-5" />
+   874→              </Button>
+   875→            </div>
+   876→            <div className="p-4 space-y-4">
+   877→              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+   878→                <div><span className="text-muted-foreground">নাম:</span> <span className="font-medium">{selected.details.name || selected.user?.name || "—"}</span></div>
+   879→                <div><span className="text-muted-foreground">ফোন:</span> <span className="font-medium">{selected.details.phone || selected.user?.phone || "—"}</span></div>
+   880→                <div><span className="text-muted-foreground">গ্রাম:</span> <span className="font-medium">{selected.details.village || "—"}</span></div>
+   881→                <div><span className="text-muted-foreground">থানা:</span> <span className="font-medium">{selected.details.thana || "—"}</span></div>
+   882→                <div><span className="text-muted-foreground">জেলা:</span> <span className="font-medium">{selected.details.district || selected.user?.district || "—"}</span></div>
+   883→                <div><span className="text-muted-foreground">ঠিকানা:</span> <span className="font-medium">{selected.details.address || selected.user?.address || "—"}</span></div>
+   884→                <div><span className="text-muted-foreground">TrxID:</span> <span className="font-mono font-semibold">{selected.details.transactionId || "—"}</span></div>
+   885→                <div><span className="text-muted-foreground">আবেদন তারিখ:</span> <span className="font-medium">{formatTime(selected.createdAt)}</span></div>
+   886→                {selected.user && (
+   887→                  <>
+   888→                    <div><span className="text-muted-foreground">ইউজার আইডি:</span> <span className="font-mono text-xs">{selected.user.id}</span></div>
+   889→                    <div><span className="text-muted-foreground">রোল:</span> <span className="font-medium">{selected.user.role}</span></div>
+   890→                    <div><span className="text-muted-foreground">ব্যান:</span> <span className="font-medium">{selected.user.isBanned ? "হ্যাঁ" : "না"}</span></div>
+   891→                  </>
+   892→                )}
+   893→              </div>
+   894→
+   895→              {/* Photos */}
+   896→              <div className="grid grid-cols-2 gap-3">
+   897→                {selected.details.photoUrl && (
+   898→                  <div>
+   899→                    <p className="text-xs text-muted-foreground mb-1">পাসপোর্ট ছবি</p>
+   900→                    <img src={selected.details.photoUrl} alt="পাসপোর্ট ছবি" className="w-full rounded-lg ring-1 ring-border" />
+   901→                  </div>
+   902→                )}
+   903→                {selected.details.voterIdUrl && (
+   904→                  <div>
+   905→                    <p className="text-xs text-muted-foreground mb-1">ভোটার আইডি ছবি</p>
+   906→                    <img src={selected.details.voterIdUrl} alt="ভোটার আইডি" className="w-full rounded-lg ring-1 ring-border" />
+   907→                  </div>
+   908→                )}
+   909→                {selected.details.paymentScreenshotUrl && (
+   910→                  <div className="col-span-2">
+   911→                    <p className="text-xs text-muted-foreground mb-1">পেমেন্ট স্ক্রিনশট</p>
+   912→                    <img src={selected.details.paymentScreenshotUrl} alt="পেমেন্ট স্ক্রিনশট" className="w-full max-w-md rounded-lg ring-1 ring-border" />
+   913→                  </div>
+   914→                )}
+   915→              </div>
+   916→
+   917→              {/* Voter ID from bio (legacy) */}
+   918→              {selected.user?.bio && selected.user.bio.startsWith("voterIdUrl:") && (
+   919→                <div>
+   920→                  <p className="text-xs text-muted-foreground mb-1">ভোটার আইডি (bio থেকে)</p>
+   921→                  <img src={selected.user.bio.replace("voterIdUrl:", "")} alt="ভোটার আইডি" className="w-full max-w-md rounded-lg ring-1 ring-border" />
+   922→                </div>
+   923→              )}
+   924→
+   925→              {/* Approve / Reject actions in dialog */}
+   926→              <div className="sticky bottom-0 bg-background border-t pt-3 flex gap-2">
+   927→                {!selected.user?.isApproved && !selected.user?.isBanned && (
+   928→                  <>
+   929→                    <Button
+   930→                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+   931→                      disabled={actionLoading === selected.id + "-approve"}
+   932→                      onClick={() => { handleApprove(selected.id); }}
+   933→                    >
+   934→                      {actionLoading === selected.id + "-approve" ? (
+   935→                        <Loader2 className="h-4 w-4 animate-spin mr-1" />
+   936→                      ) : (
+   937→                        <Check className="h-4 w-4 mr-1" />
+   938→                      )}
+   939→                      অনুমোদন করুন
+   940→                    </Button>
+   941→                    <Button
+   942→                      variant="destructive"
+   943→                      className="flex-1"
+   944→                      disabled={actionLoading === selected.id + "-reject"}
+   945→                      onClick={() => { handleReject(selected.id); }}
+   946→                    >
+   947→                      {actionLoading === selected.id + "-reject" ? (
+   948→                        <Loader2 className="h-4 w-4 animate-spin mr-1" />
+   949→                      ) : (
+   950→                        <X className="h-4 w-4 mr-1" />
+   951→                      )}
+   952→                      প্রত্যাখ্যান করুন
+   953→                    </Button>
+   954→                  </>
+   955→                )}
+   956→                {selected.user?.isApproved && (
+   957→                  <div className="flex-1 text-center text-emerald-600 font-semibold py-2">✓ এই আবেদন অনুমোদিত</div>
+   958→                )}
+   959→                {selected.user?.isBanned && (
+   960→                  <div className="flex-1 text-center text-destructive font-semibold py-2">✗ এই আবেদন প্রত্যাখ্যাত</div>
+   961→                )}
+   962→              </div>
+   963→            </div>
+   964→          </div>
+   965→        </div>
+   966→      )}
+   967→    </div>
+   968→  );
+   969→}
+   970→
+   971→// ============================================================
+   972→// DASHBOARD TAB
+   973→// ============================================================
+   974→
+   975→function DashboardTab() {
+   976→  const [stats, setStats] = useState<DashboardStats | null>(null);
+   977→  const [loading, setLoading] = useState(true);
+   978→
+   979→  const load = useCallback(async () => {
+   980→    setLoading(true);
+   981→    try {
+   982→      const data = await api<DashboardStats>("/api/admin/dashboard");
+   983→      setStats(data);
+   984→    } catch (e) {
+   985→      toast.error(e instanceof Error ? e.message : "Failed to load dashboard");
+   986→    } finally {
+   987→      setLoading(false);
+   988→    }
+   989→  }, []);
+   990→
+   991→  useEffect(() => {
+   992→    load();
+   993→  }, [load]);
+   994→
+   995→  if (loading) return <LoadingState message="Loading dashboard..." />;
+   996→  if (!stats) return <EmptyState message="No data available" />;
+   997→
+   998→  const statCards = [
+   999→    { label: "Total Users", value: stats.totalUsers, icon: Users, color: "text-emerald-600 bg-emerald-100 dark:bg-emerald-950" },
+  1000→    { label: "Total Posts", value: stats.totalPosts, icon: MessageSquare, color: "text-teal-600 bg-teal-100 dark:bg-teal-950" },
+  1001→    { label: "Pending Posts", value: stats.pendingPosts, icon: AlertTriangle, color: "text-amber-600 bg-amber-100 dark:bg-amber-950" },
+  1002→    { label: "Bot Users", value: stats.totalBotUsers, icon: Bot, color: "text-cyan-600 bg-cyan-100 dark:bg-cyan-950" },
+  1003→    { label: "Salary Paid", value: formatBDT(stats.totalSalaryPaid), icon: Wallet, color: "text-green-600 bg-green-100 dark:bg-green-950" },
+  1004→    { label: "Reports", value: stats.totalReports, icon: ShieldAlert, color: "text-rose-600 bg-rose-100 dark:bg-rose-950" },
+  1005→  ];
+  1006→
+  1007→  return (
+  1008→    <div className="space-y-6">
+  1009→      <div className="flex items-center justify-between">
+  1010→        <div>
+  1011→          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+  1012→          <p className="text-sm text-muted-foreground">Overview of platform activity</p>
+  1013→        </div>
+  1014→        <Button variant="outline" size="sm" onClick={load}>
+  1015→          <RefreshCw className="h-4 w-4 mr-2" /> Refresh
+  1016→        </Button>
+  1017→      </div>
+  1018→
+  1019→      {/* Stat cards */}
+  1020→      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+  1021→        {statCards.map((s) => {
+  1022→          const Icon = s.icon;
+  1023→          return (
+  1024→            <Card key={s.label} className="overflow-hidden">
+  1025→              <CardContent className="p-4">
+  1026→                <div className={`mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg ${s.color}`}>
+  1027→                  <Icon className="h-5 w-5" />
+  1028→                </div>
+  1029→                <p className="text-xs text-muted-foreground">{s.label}</p>
+  1030→                <p className="text-xl font-bold tracking-tight truncate">{s.value}</p>
+  1031→              </CardContent>
+  1032→            </Card>
+  1033→          );
+  1034→        })}
+  1035→      </div>
+  1036→
+  1037→      {/* Users by role + Pending reports */}
+  1038→      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+  1039→        <Card>
+  1040→          <CardHeader>
+  1041→            <CardTitle className="text-base">Users by Role</CardTitle>
+  1042→          </CardHeader>
+  1043→          <CardContent className="space-y-2">
+  1044→            {Object.entries(stats.users).map(([role, count]) => (
+  1045→              <div key={role} className="flex items-center justify-between">
+  1046→                <RoleBadge role={role} />
+  1047→                <span className="text-sm font-semibold">{count}</span>
+  1048→              </div>
+  1049→            ))}
+  1050→            <Separator className="my-2" />
+  1051→            <div className="flex items-center justify-between">
+  1052→              <span className="text-sm text-muted-foreground">Pending Reports</span>
+  1053→              <Badge variant="destructive">{stats.pendingReports}</Badge>
+  1054→            </div>
+  1055→          </CardContent>
+  1056→        </Card>
+  1057→
+  1058→        {/* Posts over time chart */}
+  1059→        <Card className="lg:col-span-2">
+  1060→          <CardHeader>
+  1061→            <CardTitle className="text-base flex items-center gap-2">
+  1062→              <TrendingUp className="h-4 w-4 text-primary" /> Posts Over Last 7 Days
+  1063→            </CardTitle>
+  1064→          </CardHeader>
+  1065→          <CardContent>
+  1066→            <div className="h-[260px] w-full">
+  1067→              <ResponsiveContainer width="100%" height="100%">
+  1068→                <BarChart data={stats.postsOverTime}>
+  1069→                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+  1070→                  <XAxis dataKey="label" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+  1071→                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" />
+  1072→                  <Tooltip
+  1073→                    contentStyle={{
+  1074→                      backgroundColor: "hsl(var(--background))",
+  1075→                      border: "1px solid hsl(var(--border))",
+  1076→                      borderRadius: "8px",
+  1077→                    }}
+  1078→                  />
+  1079→                  <Bar dataKey="published" stackId="a" name="Published" fill="#10b981" radius={[0, 0, 0, 0]} />
+  1080→                  <Bar dataKey="pending" stackId="a" name="Pending" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+  1081→                </BarChart>
+  1082→              </ResponsiveContainer>
+  1083→            </div>
+  1084→          </CardContent>
+  1085→        </Card>
+  1086→      </div>
+  1087→
+  1088→      {/* Recent activity + Cron logs */}
+  1089→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  1090→        <Card>
+  1091→          <CardHeader>
+  1092→            <CardTitle className="text-base flex items-center gap-2">
+  1093→              <Activity className="h-4 w-4 text-primary" /> Recent Activity
+  1094→            </CardTitle>
+  1095→          </CardHeader>
+  1096→          <CardContent>
+  1097→            <ScrollArea className="h-[300px] pr-4">
+  1098→              {stats.recentActivity.length === 0 ? (
+  1099→                <EmptyState message="No recent activity" />
+  1100→              ) : (
+  1101→                <ul className="space-y-3">
+  1102→                  {stats.recentActivity.map((a) => (
+  1103→                    <li key={a.id} className="flex items-start gap-3">
+  1104→                      <Avatar className="h-7 w-7 mt-0.5">
+  1105→                        <AvatarImage src={a.user?.image || undefined} alt={a.user?.name || "user"} />
+  1106→                        <AvatarFallback className={`text-xs text-white ${a.user?.name ? getAvatarColor(a.user.name) : "bg-muted"}`}>
+  1107→                          {a.user?.name ? generateAvatar(a.user.name) : "?"}
+  1108→                        </AvatarFallback>
+  1109→                      </Avatar>
+  1110→                      <div className="flex-1 min-w-0">
+  1111→                        <p className="text-sm">
+  1112→                          <span className="font-medium">{a.user?.name || "Unknown"}</span>{" "}
+  1113→                          <span className="text-muted-foreground">{a.action.replace(/_/g, " ").toLowerCase()}</span>
+  1114→                        </p>
+  1115→                        <p className="text-xs text-muted-foreground">
+  1116→                          {a.entity && <span>{a.entity}</span>} · {timeAgo(a.createdAt)}
+  1117→                        </p>
+  1118→                      </div>
+  1119→                    </li>
+  1120→                  ))}
+  1121→                </ul>
+  1122→              )}
+  1123→            </ScrollArea>
+  1124→          </CardContent>
+  1125→        </Card>
+  1126→
+  1127→        <Card>
+  1128→          <CardHeader>
+  1129→            <CardTitle className="text-base flex items-center gap-2">
+  1130→              <ScrollText className="h-4 w-4 text-primary" /> Recent Cron Logs
+  1131→            </CardTitle>
+  1132→          </CardHeader>
+  1133→          <CardContent>
+  1134→            <ScrollArea className="h-[300px] pr-4">
+  1135→              {stats.recentCronLogs.length === 0 ? (
+  1136→                <EmptyState message="No cron activity yet" />
+  1137→              ) : (
+  1138→                <ul className="space-y-3">
+  1139→                  {stats.recentCronLogs.map((c) => (
+  1140→                    <li key={c.id} className="rounded-md border p-2.5">
+  1141→                      <div className="flex items-center justify-between gap-2">
+  1142→                        <span className="text-sm font-medium">{c.jobName.replace(/_/g, " ")}</span>
+  1143→                        <StatusBadge status={c.status} />
+  1144→                      </div>
+  1145→                      {c.botUser && (
+  1146→                        <p className="text-xs text-muted-foreground mt-1">Bot: {c.botUser.name}</p>
+  1147→                      )}
+  1148→                      {c.message && (
+  1149→                        <p className="text-xs text-muted-foreground mt-0.5 truncate">{c.message}</p>
+  1150→                      )}
+  1151→                      <p className="text-xs text-muted-foreground mt-0.5">
+  1152→                        {timeAgo(c.createdAt)}
+  1153→                        {c.duration !== null && ` · ${c.duration}ms`}
+  1154→                      </p>
+  1155→                    </li>
+  1156→                  ))}
+  1157→                </ul>
+  1158→              )}
+  1159→            </ScrollArea>
+  1160→          </CardContent>
+  1161→        </Card>
+  1162→      </div>
+  1163→    </div>
+  1164→  );
+  1165→}
+  1166→
+  1167→// ============================================================
+  1168→// USERS TAB
+  1169→// ============================================================
+  1170→
+  1171→function UsersTab({ isAdmin }: { isAdmin: boolean }) {
+  1172→  const [users, setUsers] = useState<AdminUser[]>([]);
+  1173→  const [total, setTotal] = useState(0);
+  1174→  const [totalPages, setTotalPages] = useState(1);
+  1175→  const [page, setPage] = useState(1);
+  1176→  const [search, setSearch] = useState("");
+  1177→  const [roleFilter, setRoleFilter] = useState("all");
+  1178→  const [loading, setLoading] = useState(true);
+  1179→  const [updating, setUpdating] = useState<string | null>(null);
+  1180→
+  1181→  const load = useCallback(async () => {
+  1182→    setLoading(true);
+  1183→    try {
+  1184→      const params = new URLSearchParams({
+  1185→        page: String(page),
+  1186→        limit: "20",
+  1187→        role: roleFilter,
+  1188→        search,
+  1189→      });
+  1190→      const data = await api<{ users: AdminUser[]; total: number; totalPages: number }>(
+  1191→        `/api/admin/users?${params}`
+  1192→      );
+  1193→      setUsers(data.users);
+  1194→      setTotal(data.total);
+  1195→      setTotalPages(data.totalPages);
+  1196→    } catch (e) {
+  1197→      toast.error(e instanceof Error ? e.message : "Failed to load users");
+  1198→    } finally {
+  1199→      setLoading(false);
+  1200→    }
+  1201→  }, [page, roleFilter, search]);
+  1202→
+  1203→  useEffect(() => {
+  1204→    const t = setTimeout(load, 300);
+  1205→    return () => clearTimeout(t);
+  1206→  }, [load]);
+  1207→
+  1208→  const handleRoleChange = async (id: string, role: string) => {
+  1209→    setUpdating(id);
+  1210→    try {
+  1211→      await api("/api/admin/users", {
+  1212→        method: "PATCH",
+  1213→        body: JSON.stringify({ id, role }),
+  1214→      });
+  1215→      toast.success("Role updated");
+  1216→      await load();
+  1217→    } catch (e) {
+  1218→      toast.error(e instanceof Error ? e.message : "Failed to update role");
+  1219→    } finally {
+  1220→      setUpdating(null);
+  1221→    }
+  1222→  };
+  1223→
+  1224→  const handleBanToggle = async (user: AdminUser) => {
+  1225→    setUpdating(user.id);
+  1226→    try {
+  1227→      await api("/api/admin/users", {
+  1228→        method: "PATCH",
+  1229→        body: JSON.stringify({ id: user.id, isBanned: !user.isBanned }),
+  1230→      });
+  1231→      toast.success(user.isBanned ? "User unbanned" : "User banned");
+  1232→      await load();
+  1233→    } catch (e) {
+  1234→      toast.error(e instanceof Error ? e.message : "Failed to update ban status");
+  1235→    } finally {
+  1236→      setUpdating(null);
+  1237→    }
+  1238→  };
+  1239→
+  1240→  return (
+  1241→    <div className="space-y-4">
+  1242→      <div className="flex flex-wrap items-end justify-between gap-3">
+  1243→        <div>
+  1244→          <h1 className="text-2xl font-bold tracking-tight">Users</h1>
+  1245→          <p className="text-sm text-muted-foreground">{total} total users</p>
+  1246→        </div>
+  1247→        <div className="flex flex-wrap gap-2">
+  1248→          <div className="relative">
+  1249→            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+  1250→            <Input
+  1251→              placeholder="Search name or email..."
+  1252→              value={search}
+  1253→              onChange={(e) => {
+  1254→                setSearch(e.target.value);
+  1255→                setPage(1);
+  1256→              }}
+  1257→              className="pl-8 w-64"
+  1258→            />
+  1259→          </div>
+  1260→          <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setPage(1); }}>
+  1261→            <SelectTrigger className="w-32">
+  1262→              <SelectValue placeholder="Role" />
+  1263→            </SelectTrigger>
+  1264→            <SelectContent>
+  1265→              <SelectItem value="all">All Roles</SelectItem>
+  1266→              <SelectItem value="ADMIN">Admin</SelectItem>
+  1267→              <SelectItem value="MODERATOR">Moderator</SelectItem>
+  1268→              <SelectItem value="USER">User</SelectItem>
+  1269→              <SelectItem value="BOT">Bot</SelectItem>
+  1270→            </SelectContent>
+  1271→          </Select>
+  1272→        </div>
+  1273→      </div>
+  1274→
+  1275→      <Card>
+  1276→        <CardContent className="p-0">
+  1277→          {loading ? (
+  1278→            <LoadingState message="Loading users..." />
+  1279→          ) : users.length === 0 ? (
+  1280→            <EmptyState message="No users found" />
+  1281→          ) : (
+  1282→            <>
+  1283→              <div className="overflow-x-auto">
+  1284→                <Table>
+  1285→                  <TableHeader>
+  1286→                    <TableRow>
+  1287→                      <TableHead>User</TableHead>
+  1288→                      <TableHead>Role</TableHead>
+  1289→                      <TableHead>District</TableHead>
+  1290→                      <TableHead className="text-center">Posts</TableHead>
+  1291→                      <TableHead>Joined</TableHead>
+  1292→                      <TableHead className="text-right">Actions</TableHead>
+  1293→                    </TableRow>
+  1294→                  </TableHeader>
+  1295→                  <TableBody>
+  1296→                    {users.map((u) => (
+  1297→                      <TableRow key={u.id}>
+  1298→                        <TableCell>
+  1299→                          <div className="flex items-center gap-2.5">
+  1300→                            <Avatar className="h-8 w-8">
+  1301→                              <AvatarImage src={u.image || undefined} alt={u.name || "user"} />
+  1302→                              <AvatarFallback className={`text-xs text-white ${u.name ? getAvatarColor(u.name) : "bg-muted"}`}>
+  1303→                                {u.name ? generateAvatar(u.name) : "U"}
+  1304→                              </AvatarFallback>
+  1305→                            </Avatar>
+  1306→                            <div className="min-w-0">
+  1307→                              <p className="text-sm font-medium truncate">
+  1308→                                {u.name || "—"}
+  1309→                                {u.isBanned && <Badge variant="destructive" className="ml-2 text-[10px] py-0">BANNED</Badge>}
+  1310→                              </p>
+  1311→                              <p className="text-xs text-muted-foreground truncate">{u.email}</p>
+  1312→                            </div>
+  1313→                          </div>
+  1314→                        </TableCell>
+  1315→                        <TableCell>
+  1316→                          {isAdmin ? (
+  1317→                            <Select
+  1318→                              value={u.role}
+  1319→                              onValueChange={(r) => handleRoleChange(u.id, r)}
+  1320→                              disabled={updating === u.id}
+  1321→                            >
+  1322→                              <SelectTrigger className="h-7 w-32 text-xs">
+  1323→                                <SelectValue />
+  1324→                              </SelectTrigger>
+  1325→                              <SelectContent>
+  1326→                                <SelectItem value="ADMIN">Admin</SelectItem>
+  1327→                                <SelectItem value="MODERATOR">Moderator</SelectItem>
+  1328→                                <SelectItem value="USER">User</SelectItem>
+  1329→                                <SelectItem value="BOT">Bot</SelectItem>
+  1330→                              </SelectContent>
+  1331→                            </Select>
+  1332→                          ) : (
+  1333→                            <RoleBadge role={u.role} />
+  1334→                          )}
+  1335→                        </TableCell>
+  1336→                        <TableCell className="text-sm text-muted-foreground">{u.district || "—"}</TableCell>
+  1337→                        <TableCell className="text-center text-sm">{u._count.posts}</TableCell>
+  1338→                        <TableCell className="text-sm text-muted-foreground">{formatDate(u.createdAt)}</TableCell>
+  1339→                        <TableCell className="text-right">
+  1340→                          <Button
+  1341→                            variant={u.isBanned ? "outline" : "destructive"}
+  1342→                            size="sm"
+  1343→                            disabled={updating === u.id || u.role === "ADMIN"}
+  1344→                            onClick={() => handleBanToggle(u)}
+  1345→                          >
+  1346→                            {updating === u.id ? (
+  1347→                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+  1348→                            ) : u.isBanned ? (
+  1349→                              <Check className="h-3.5 w-3.5" />
+  1350→                            ) : (
+  1351→                              <X className="h-3.5 w-3.5" />
+  1352→                            )}
+  1353→                            <span className="ml-1">{u.isBanned ? "Unban" : "Ban"}</span>
+  1354→                          </Button>
+  1355→                        </TableCell>
+  1356→                      </TableRow>
+  1357→                    ))}
+  1358→                  </TableBody>
+  1359→                </Table>
+  1360→              </div>
+  1361→              <div className="p-4 border-t">
+  1362→                <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+  1363→              </div>
+  1364→            </>
+  1365→          )}
+  1366→        </CardContent>
+  1367→      </Card>
+  1368→    </div>
+  1369→  );
+  1370→}
+  1371→
+  1372→// ============================================================
+  1373→// POSTS MODERATION TAB
+  1374→// ============================================================
+  1375→
+  1376→function PostsTab() {
+  1377→  const [posts, setPosts] = useState<AdminPost[]>([]);
+  1378→  const [total, setTotal] = useState(0);
+  1379→  const [totalPages, setTotalPages] = useState(1);
+  1380→  const [page, setPage] = useState(1);
+  1381→  const [statusFilter, setStatusFilter] = useState("PENDING");
+  1382→  const [loading, setLoading] = useState(true);
+  1383→  const [updating, setUpdating] = useState<string | null>(null);
+  1384→  const [expandedPost, setExpandedPost] = useState<string | null>(null);
+  1385→  const [comments, setComments] = useState<Record<string, Array<{ id: string; content: string; isBot: boolean; author: { name: string | null }; createdAt: string; parentId: string | null }>>>({});
+  1386→  const [loadingComments, setLoadingComments] = useState<string | null>(null);
+  1387→
+  1388→  const load = useCallback(async () => {
+  1389→    setLoading(true);
+  1390→    try {
+  1391→      const params = new URLSearchParams({
+  1392→        page: String(page),
+  1393→        limit: "15",
+  1394→        status: statusFilter,
+  1395→      });
+  1396→      const data = await api<{ posts: AdminPost[]; total: number; totalPages: number }>(
+  1397→        `/api/admin/posts?${params}`
+  1398→      );
+  1399→      setPosts(data.posts);
+  1400→      setTotal(data.total);
+  1401→      setTotalPages(data.totalPages);
+  1402→    } catch (e) {
+  1403→      toast.error(e instanceof Error ? e.message : "Failed to load posts");
+  1404→    } finally {
+  1405→      setLoading(false);
+  1406→    }
+  1407→  }, [page, statusFilter]);
+  1408→
+  1409→  useEffect(() => {
+  1410→    load();
+  1411→  }, [load]);
+  1412→
+  1413→  const handleStatusChange = async (id: string, status: string) => {
+  1414→    setUpdating(id);
+  1415→    try {
+  1416→      await api("/api/admin/posts", {
+  1417→        method: "PATCH",
+  1418→        body: JSON.stringify({ id, status }),
+  1419→      });
+  1420→      toast.success(`Post ${status.toLowerCase()}`);
+  1421→      await load();
+  1422→    } catch (e) {
+  1423→      toast.error(e instanceof Error ? e.message : "Failed to update post");
+  1424→    } finally {
+  1425→      setUpdating(null);
+  1426→    }
+  1427→  };
+  1428→
+  1429→  const handleDeletePost = async (id: string) => {
+  1430→    if (!confirm("এই পোস্টটি স্থায়ীভাবে মুছে ফেলা হবে। এর সব কমেন্ট, লাইক, ছবিও মুছে যাবে। নিশ্চিত?")) return;
+  1431→    setUpdating(id);
+  1432→    try {
+  1433→      await api("/api/admin/posts", {
+  1434→        method: "DELETE",
+  1435→        body: JSON.stringify({ id }),
+  1436→      });
+  1437→      toast.success("পোস্ট মুছে ফেলা হয়েছে");
+  1438→      await load();
+  1439→    } catch (e) {
+  1440→      toast.error(e instanceof Error ? e.message : "Failed to delete post");
+  1441→    } finally {
+  1442→      setUpdating(null);
+  1443→    }
+  1444→  };
+  1445→
+  1446→  const handleDeleteComment = async (commentId: string, postId: string) => {
+  1447→    if (!confirm("এই কমেন্টটি মুছে ফেলা হবে। নিশ্চিত?")) return;
+  1448→    setUpdating(`comment-${commentId}`);
+  1449→    try {
+  1450→      await api("/api/admin/posts", {
+  1451→        method: "DELETE",
+  1452→        body: JSON.stringify({ commentId, postId }),
+  1453→      });
+  1454→      toast.success("কমেন্ট মুছে ফেলা হয়েছে");
+  1455→      // Remove from local state
+  1456→      setComments((prev) => ({
+  1457→        ...prev,
+  1458→        [postId]: (prev[postId] || []).filter((c) => c.id !== commentId),
+  1459→      }));
+  1460→    } catch (e) {
+  1461→      toast.error(e instanceof Error ? e.message : "Failed to delete comment");
+  1462→    } finally {
+  1463→      setUpdating(null);
+  1464→    }
+  1465→  };
+  1466→
+  1467→  const loadComments = async (postId: string) => {
+  1468→    setLoadingComments(postId);
+  1469→    try {
+  1470→      const res = await fetch(`/api/community/posts/${postId}/comments?limit=100`, { cache: "no-store" });
+  1471→      if (!res.ok) throw new Error("Failed");
+  1472→      const data = await res.json();
+  1473→      // Flatten top-level + replies
+  1474→      const flat: Array<{ id: string; content: string; isBot: boolean; author: { name: string | null }; createdAt: string; parentId: string | null }> = [];
+  1475→      data.forEach((c: { id: string; content: string; isBot: boolean; author: { name: string | null }; createdAt: string; parentId: string | null; replies?: Array<{ id: string; content: string; isBot: boolean; author: { name: string | null }; createdAt: string; parentId: string | null }> }) => {
+  1476→        flat.push({ id: c.id, content: c.content, isBot: c.isBot, author: c.author, createdAt: c.createdAt, parentId: c.parentId });
+  1477→        if (c.replies) {
+  1478→          c.replies.forEach((r) => flat.push({ id: r.id, content: r.content, isBot: r.isBot, author: r.author, createdAt: r.createdAt, parentId: r.parentId }));
+  1479→        }
+  1480→      });
+  1481→      setComments((prev) => ({ ...prev, [postId]: flat }));
+  1482→    } catch {
+  1483→      toast.error("কমেন্ট লোড করা যায়নি");
+  1484→    } finally {
+  1485→      setLoadingComments(null);
+  1486→    }
+  1487→  };
+  1488→
+  1489→  const toggleComments = (postId: string) => {
+  1490→    if (expandedPost === postId) {
+  1491→      setExpandedPost(null);
+  1492→    } else {
+  1493→      setExpandedPost(postId);
+  1494→      if (!comments[postId]) {
+  1495→        loadComments(postId);
+  1496→      }
+  1497→    }
+  1498→  };
+  1499→
+  1500→  return (
+  1501→    <div className="space-y-4">
+  1502→      <div className="flex flex-wrap items-end justify-between gap-3">
+  1503→        <div>
+  1504→          <h1 className="text-2xl font-bold tracking-tight">Community Posts</h1>
+  1505→          <p className="text-sm text-muted-foreground">{total} posts</p>
+  1506→        </div>
+  1507→        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+  1508→          <SelectTrigger className="w-40">
+  1509→            <SelectValue placeholder="Status" />
+  1510→          </SelectTrigger>
+  1511→          <SelectContent>
+  1512→            <SelectItem value="all">All Statuses</SelectItem>
+  1513→            <SelectItem value="PENDING">Pending</SelectItem>
+  1514→            <SelectItem value="PUBLISHED">Published</SelectItem>
+  1515→            <SelectItem value="REJECTED">Rejected</SelectItem>
+  1516→            <SelectItem value="ARCHIVED">Archived</SelectItem>
+  1517→          </SelectContent>
+  1518→        </Select>
+  1519→      </div>
+  1520→
+  1521→      {loading ? (
+  1522→        <Card>
+  1523→          <CardContent className="p-0">
+  1524→            <LoadingState message="Loading posts..." />
+  1525→          </CardContent>
+  1526→        </Card>
+  1527→      ) : posts.length === 0 ? (
+  1528→        <Card>
+  1529→          <CardContent className="p-0">
+  1530→            <EmptyState message="No posts in this view" icon={<MessageSquare className="h-6 w-6 opacity-50" />} />
+  1531→          </CardContent>
+  1532→        </Card>
+  1533→      ) : (
+  1534→        <div className="space-y-3">
+  1535→          {posts.map((p) => (
+  1536→            <Card
+  1537→              key={p.id}
+  1538→              className={p.status === "PENDING" ? "border-amber-300 bg-amber-50/50 dark:bg-amber-950/10 dark:border-amber-900" : ""}
+  1539→            >
+  1540→              <CardContent className="p-4">
+  1541→                <div className="flex items-start justify-between gap-3">
+  1542→                  <div className="flex items-start gap-3 min-w-0 flex-1">
+  1543→                    <Avatar className="h-9 w-9 shrink-0">
+  1544→                      <AvatarImage src={p.author.image || p.botUser?.image || undefined} alt={p.author.name || "user"} />
+  1545→                      <AvatarFallback className={`text-xs text-white ${(p.author.name || p.botUser?.name) ? getAvatarColor(p.author.name || p.botUser?.name || "B") : "bg-muted"}`}>
+  1546→                        {(p.author.name || p.botUser?.name) ? generateAvatar(p.author.name || p.botUser?.name || "B") : "B"}
+  1547→                      </AvatarFallback>
+  1548→                    </Avatar>
+  1549→                    <div className="min-w-0 flex-1">
+  1550→                      <div className="flex flex-wrap items-center gap-2 mb-1">
+  1551→                        <span className="text-sm font-medium">{p.author.name || p.botUser?.name || "Unknown"}</span>
+  1552→                        {p.isBotPost && <Badge variant="secondary" className="text-[10px]">BOT</Badge>}
+  1553→                        <StatusBadge status={p.status} />
+  1554→                        <span className="text-xs text-muted-foreground">{timeAgo(p.createdAt)}</span>
+  1555→                      </div>
+  1556→                      <p className="text-sm text-muted-foreground line-clamp-3 whitespace-pre-wrap break-words">
+  1557→                        {p.content}
+  1558→                      </p>
+  1559→                      {p.images.length > 0 && (
+  1560→                        <div className="mt-2 flex gap-2 flex-wrap">
+  1561→                          {p.images.slice(0, 4).map((img) => (
+  1562→                            <img
+  1563→                              key={img.id}
+  1564→                              src={img.imageUrl}
+  1565→                              alt={img.altText || ""}
+  1566→                              loading="lazy"
+  1567→                              className="h-14 w-14 rounded-md object-cover border"
+  1568→                            />
+  1569→                          ))}
+  1570→                        </div>
+  1571→                      )}
+  1572→                      <div className="mt-2 flex gap-3 text-xs text-muted-foreground">
+  1573→                        <span>♥ {p._count.likes}</span>
+  1574→                        <span>💬 {p._count.comments}</span>
+  1575→                        <span className={p._count.reports > 0 ? "text-rose-600 font-medium" : ""}>
+  1576→                          ⚠ {p._count.reports} reports
+  1577→                        </span>
+  1578→                      </div>
+  1579→                    </div>
+  1580→                  </div>
+  1581→                  <div className="flex flex-col gap-1.5 shrink-0">
+  1582→                    {p.status !== "PUBLISHED" && (
+  1583→                      <Button
+  1584→                        size="sm"
+  1585→                        variant="default"
+  1586→                        className="bg-emerald-600 hover:bg-emerald-700"
+  1587→                        disabled={updating === p.id}
+  1588→                        onClick={() => handleStatusChange(p.id, "PUBLISHED")}
+  1589→                      >
+  1590→                        <Check className="h-3.5 w-3.5" /> Approve
+  1591→                      </Button>
+  1592→                    )}
+  1593→                    {p.status !== "REJECTED" && (
+  1594→                      <Button
+  1595→                        size="sm"
+  1596→                        variant="outline"
+  1597→                        className="border-rose-300 text-rose-600 hover:bg-rose-50"
+  1598→                        disabled={updating === p.id}
+  1599→                        onClick={() => handleStatusChange(p.id, "REJECTED")}
+  1600→                      >
+  1601→                        <X className="h-3.5 w-3.5" /> Reject
+  1602→                      </Button>
+  1603→                    )}
+  1604→                    {p.status !== "ARCHIVED" && (
+  1605→                      <Button
+  1606→                        size="sm"
+  1607→                        variant="ghost"
+  1608→                        disabled={updating === p.id}
+  1609→                        onClick={() => handleStatusChange(p.id, "ARCHIVED")}
+  1610→                      >
+  1611→                        Archive
+  1612→                      </Button>
+  1613→                    )}
+  1614→                    <Button
+  1615→                      size="sm"
+  1616→                      variant="destructive"
+  1617→                      disabled={updating === p.id}
+  1618→                      onClick={() => handleDeletePost(p.id)}
+  1619→                    >
+  1620→                      <Trash2 className="h-3.5 w-3.5" /> ডিলিট
+  1621→                    </Button>
+  1622→                  </div>
+  1623→                </div>
+  1624→
+  1625→                {/* View Comments toggle */}
+  1626→                {p._count.comments > 0 && (
+  1627→                  <div className="mt-3 pt-3 border-t border-border/60">
+  1628→                    <Button
+  1629→                      size="sm"
+  1630→                      variant="ghost"
+  1631→                      className="text-xs h-7"
+  1632→                      onClick={() => toggleComments(p.id)}
+  1633→                    >
+  1634→                      <MessageSquare className="h-3 w-3 mr-1" />
+  1635→                      {expandedPost === p.id ? "কমেন্ট লুকান" : `কমেন্ট দেখুন (${p._count.comments})`}
+  1636→                    </Button>
+  1637→
+  1638→                    {expandedPost === p.id && (
+  1639→                      <div className="mt-2 space-y-2">
+  1640→                        {loadingComments === p.id ? (
+  1641→                          <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+  1642→                            <Loader2 className="h-3 w-3 animate-spin" /> লোড হচ্ছে...
+  1643→                          </div>
+  1644→                        ) : (comments[p.id] || []).length === 0 ? (
+  1645→                          <p className="text-xs text-muted-foreground py-1">কোনো কমেন্ট নেই</p>
+  1646→                        ) : (
+  1647→                          (comments[p.id] || []).map((c) => (
+  1648→                            <div
+  1649→                              key={c.id}
+  1650→                              className={`flex items-start gap-2 rounded-md border p-2 ${c.parentId ? "ml-4 bg-muted/30 border-border/40" : "bg-card border-border/60"}`}
+  1651→                            >
+  1652→                              <div className="flex-1 min-w-0">
+  1653→                                <div className="flex items-center gap-1.5 flex-wrap">
+  1654→                                  <span className="text-xs font-medium">{c.author?.name || "Unknown"}</span>
+  1655→                                  {c.isBot && <Badge variant="secondary" className="text-[8px] px-1 py-0">BOT</Badge>}
+  1656→                                  {c.parentId && <span className="text-[9px] text-muted-foreground">↳ রিপ্লাই</span>}
+  1657→                                  <span className="text-[9px] text-muted-foreground">{timeAgo(c.createdAt)}</span>
+  1658→                                </div>
+  1659→                                <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{c.content}</p>
+  1660→                              </div>
+  1661→                              <Button
+  1662→                                size="sm"
+  1663→                                variant="ghost"
+  1664→                                className="h-6 px-1.5 text-rose-600 hover:bg-rose-50"
+  1665→                                disabled={updating === `comment-${c.id}`}
+  1666→                                onClick={() => handleDeleteComment(c.id, p.id)}
+  1667→                              >
+  1668→                                <Trash2 className="h-3 w-3" />
+  1669→                              </Button>
+  1670→                            </div>
+  1671→                          ))
+  1672→                        )}
+  1673→                      </div>
+  1674→                    )}
+  1675→                  </div>
+  1676→                )}
+  1677→              </CardContent>
+  1678→            </Card>
+  1679→          ))}
+  1680→          <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+  1681→        </div>
+  1682→      )}
+  1683→    </div>
+  1684→  );
+  1685→}
+  1686→
+  1687→// ============================================================
+  1688→// BOT USERS TAB
+  1689→// ============================================================
+  1690→
+  1691→function BotsTab() {
+  1692→  const [bots, setBots] = useState<AdminBot[]>([]);
+  1693→  const [loading, setLoading] = useState(true);
+  1694→  const [dialogOpen, setDialogOpen] = useState(false);
+  1695→  const [editing, setEditing] = useState<AdminBot | null>(null);
+  1696→  const [deleteId, setDeleteId] = useState<string | null>(null);
+  1697→  const [photoBot, setPhotoBot] = useState<AdminBot | null>(null);
+  1698→  const [autoSalaryRunning, setAutoSalaryRunning] = useState(false);
+  1699→  const [autoSalaryEnabled, setAutoSalaryEnabled] = useState(false);
+  1700→  const [autoSalaryToggling, setAutoSalaryToggling] = useState(false);
+  1701→  const [masterSecret, setMasterSecret] = useState<string | null>(null);
+  1702→
+  1703→  const load = useCallback(async () => {
+  1704→    setLoading(true);
+  1705→    try {
+  1706→      const data = await api<{ bots: AdminBot[] }>("/api/admin/bots");
+  1707→      setBots(data.bots);
+  1708→      // Fetch the auto_salary_enabled setting
+  1709→      try {
+  1710→        const settingsData = await api<{ settings: Record<string, { value: string; type: string }> }>("/api/admin/settings");
+  1711→        setAutoSalaryEnabled(settingsData.settings?.auto_salary_enabled?.value === "true");
+  1712→      } catch { /* ignore */ }
+  1713→    } catch (e) {
+  1714→      toast.error(e instanceof Error ? e.message : "Failed to load bots");
+  1715→    } finally {
+  1716→      setLoading(false);
+  1717→    }
+  1718→  }, []);
+  1719→
+  1720→  useEffect(() => {
+  1721→    load();
+  1722→  }, [load]);
+  1723→
+  1724→  // When auto-salary is ON, auto-run the API once on mount to process
+  1725→  // any due entries (so salary entries appear without manual trigger).
+  1726→  // (Moved below getMasterSecret definition to avoid TDZ error.)
+  1727→
+  1728→  // Lazily fetch the master cron secret (only once, when first needed).
+  1729→  const getMasterSecret = useCallback(async (): Promise<string | null> => {
+  1730→    if (masterSecret) return masterSecret;
+  1731→    try {
+  1732→      const data = await api<{ masterSecret?: string }>("/api/admin/api-dashboard");
+  1733→      const s = data.masterSecret || null;
+  1734→      if (s) setMasterSecret(s);
+  1735→      return s;
+  1736→    } catch (e) {
+  1737→      toast.error(e instanceof Error ? e.message : "Failed to load API dashboard");
+  1738→      return null;
+  1739→    }
+  1740→  }, [masterSecret]);
+  1741→
+  1742→  // When auto-salary is ON, auto-run the API once to process due entries.
+  1743→  useEffect(() => {
+  1744→    if (!autoSalaryEnabled) return;
+  1745→    (async () => {
+  1746→      const secret = await getMasterSecret();
+  1747→      if (!secret) return;
+  1748→      try {
+  1749→        await api("/api/bot/auto-salary-entries", {
+  1750→          method: "POST",
+  1751→          body: JSON.stringify({ secret }),
+  1752→        });
+  1753→      } catch { /* silent */ }
+  1754→    })();
+  1755→  }, [autoSalaryEnabled, getMasterSecret]);
+  1756→
+  1757→  const handleToggleAutoSalary = async (enabled: boolean) => {
+  1758→    setAutoSalaryToggling(true);
+  1759→    try {
+  1760→      await api("/api/admin/settings", {
+  1761→        method: "PUT",
+  1762→        body: JSON.stringify({ key: "auto_salary_enabled", value: enabled ? "true" : "false", type: "BOOLEAN" }),
+  1763→      });
+  1764→      setAutoSalaryEnabled(enabled);
+  1765→      toast.success(enabled ? "অটো স্যালারি চালু হয়েছে — স্যালারি তারিখ এলে অটোমেটিক এন্ট্রি হবে" : "অটো স্যালারি বন্ধ হয়েছে — ম্যানুয়ালি করতে হবে");
+  1766→    } catch (e) {
+  1767→      toast.error(e instanceof Error ? e.message : "Failed to toggle");
+  1768→    } finally {
+  1769→      setAutoSalaryToggling(false);
+  1770→    }
+  1771→  };
+  1772→
+  1773→  const handleAutoSalary = async () => {
+  1774→    setAutoSalaryRunning(true);
+  1775→    try {
+  1776→      const secret = await getMasterSecret();
+  1777→      if (!secret) {
+  1778→        toast.error("Master secret পাওয়া যায়নি");
+  1779→        return;
+  1780→      }
+  1781→      const data = await api<{ entriesCreated?: number; message?: string; disabled?: boolean }>(
+  1782→        "/api/bot/auto-salary-entries",
+  1783→        {
+  1784→          method: "POST",
+  1785→          body: JSON.stringify({ secret, force: true }),
+  1786→        }
+  1787→      );
+  1788→      if (data.disabled) {
+  1789→        toast.info("অটো স্যালারি বন্ধ আছে। Generate Now দিয়ে ম্যানুয়ালি করুন।");
+  1790→        return;
+  1791→      }
+  1792→      const count = data.entriesCreated ?? 0;
+  1793→      if (count > 0) {
+  1794→        toast.success(`${toBengaliNumber(count)} টি স্যালারি এন্ট্রি তৈরি হয়েছে`);
+  1795→      } else {
+  1796→        toast.info(data.message || "কোনো নতুন স্যালারি এন্ট্রি দরকার নেই");
+  1797→      }
+  1798→      await load();
+  1799→    } catch (e) {
+  1800→      toast.error(e instanceof Error ? e.message : "Failed to trigger auto salary");
+  1801→    } finally {
+  1802→      setAutoSalaryRunning(false);
+  1803→    }
+  1804→  };
+  1805→
+  1806→  const handleSave = async (form: BotFormValues) => {
+  1807→    try {
+  1808→      if (editing) {
+  1809→        await api("/api/admin/bots", {
+  1810→          method: "PATCH",
+  1811→          body: JSON.stringify({ id: editing.id, ...form }),
+  1812→        });
+  1813→        toast.success("Bot updated");
+  1814→      } else {
+  1815→        await api("/api/admin/bots", {
+  1816→          method: "POST",
+  1817→          body: JSON.stringify(form),
+  1818→        });
+  1819→        toast.success("Bot created");
+  1820→      }
+  1821→      setDialogOpen(false);
+  1822→      setEditing(null);
+  1823→      await load();
+  1824→    } catch (e) {
+  1825→      toast.error(e instanceof Error ? e.message : "Failed to save bot");
+  1826→    }
+  1827→  };
+  1828→
+  1829→  const handleDelete = async () => {
+  1830→    if (!deleteId) return;
+  1831→    try {
+  1832→      await api("/api/admin/bots", {
+  1833→        method: "DELETE",
+  1834→        body: JSON.stringify({ id: deleteId }),
+  1835→      });
+  1836→      toast.success("Bot deleted");
+  1837→      setDeleteId(null);
+  1838→      await load();
+  1839→    } catch (e) {
+  1840→      toast.error(e instanceof Error ? e.message : "Failed to delete bot");
+  1841→    }
+  1842→  };
+  1843→
+  1844→  const toggleActive = async (bot: AdminBot) => {
+  1845→    try {
+  1846→      await api("/api/admin/bots", {
+  1847→        method: "PATCH",
+  1848→        body: JSON.stringify({ id: bot.id, isActive: !bot.isActive }),
+  1849→      });
+  1850→      toast.success(bot.isActive ? "Bot deactivated" : "Bot activated");
+  1851→      await load();
+  1852→    } catch (e) {
+  1853→      toast.error(e instanceof Error ? e.message : "Failed to toggle");
+  1854→    }
+  1855→  };
+  1856→
+  1857→  return (
+  1858→    <div className="space-y-4">
+  1859→      <div className="flex items-center justify-between flex-wrap gap-2">
+  1860→        <div>
+  1861→          <h1 className="text-2xl font-bold tracking-tight">Bot Users</h1>
+  1862→          <p className="text-sm text-muted-foreground">{bots.length} configured bots</p>
+  1863→        </div>
+  1864→        <div className="flex items-center gap-3 flex-wrap">
+  1865→          {/* Auto Salary ON/OFF toggle */}
+  1866→          <div className="flex items-center gap-2 rounded-lg border border-amber-300/50 bg-amber-50/50 dark:bg-amber-950/20 px-3 py-2">
+  1867→            <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">অটো স্যালারি</span>
+  1868→            <Switch
+  1869→              checked={autoSalaryEnabled}
+  1870→              disabled={autoSalaryToggling}
+  1871→              onCheckedChange={handleToggleAutoSalary}
+  1872→              aria-label="Toggle auto salary"
+  1873→            />
+  1874→            <span className={"text-xs font-bold " + (autoSalaryEnabled ? "text-emerald-600" : "text-muted-foreground")}>
+  1875→              {autoSalaryEnabled ? "ON (অটো)" : "OFF (ম্যানুয়াল)"}
+  1876→            </span>
+  1877→          </div>
+  1878→          {/* Manual Generate Now button (works regardless of toggle) */}
+  1879→          <Button
+  1880→            variant="outline"
+  1881→            onClick={handleAutoSalary}
+  1882→            disabled={autoSalaryRunning}
+  1883→            className="border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-950"
+  1884→            title="স্যালারি তারিখ পার হয়ে যাওয়া বটগুলোর জন্য এখনই স্যালারি এন্ট্রি তৈরি করুন (ম্যানুয়াল)"
+  1885→          >
+  1886→            {autoSalaryRunning ? (
+  1887→              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+  1888→            ) : (
+  1889→              <Sparkles className="h-4 w-4 mr-2" />
+  1890→            )}
+  1891→            Generate Now
+  1892→          </Button>
+  1893→          <Button
+  1894→            onClick={() => {
+  1895→              setEditing(null);
+  1896→              setDialogOpen(true);
+  1897→            }}
+  1898→          >
+  1899→            <Plus className="h-4 w-4 mr-2" /> Add Bot
+  1900→          </Button>
+  1901→        </div>
+  1902→      </div>
+  1903→
+  1904→      {loading ? (
+  1905→        <Card><CardContent className="p-0"><LoadingState message="Loading bots..." /></CardContent></Card>
+  1906→      ) : bots.length === 0 ? (
+  1907→        <Card><CardContent className="p-0"><EmptyState message="No bots configured" icon={<Bot className="h-6 w-6 opacity-50" />} /></CardContent></Card>
+  1908→      ) : (
+  1909→        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+  1910→          {bots.map((b) => (
+  1911→            <Card key={b.id} className={!b.isActive ? "opacity-60" : ""}>
+  1912→              <CardContent className="p-4">
+  1913→                <div className="flex items-start gap-3">
+  1914→                  <Avatar className="h-10 w-10">
+  1915→                    <AvatarImage src={b.image || undefined} alt={b.name} />
+  1916→                    <AvatarFallback className={`text-xs text-white ${getAvatarColor(b.name)}`}>
+  1917→                      {generateAvatar(b.name)}
+  1918→                    </AvatarFallback>
+  1919→                  </Avatar>
+  1920→                  <div className="flex-1 min-w-0">
+  1921→                    <div className="flex items-center gap-2">
+  1922→                      <p className="text-sm font-semibold truncate">{b.name}</p>
+  1923→                      <Badge variant={b.isActive ? "default" : "secondary"} className="text-[10px]">
+  1924→                        {b.isActive ? "Active" : "Inactive"}
+  1925→                      </Badge>
+  1926→                    </div>
+  1927→                    <p className="text-xs text-muted-foreground truncate">
+  1928→                      {b.district || "—"} · {formatBDT(b.salary)}
+  1929→                    </p>
+  1930→                    <p className="text-xs text-amber-700 dark:text-amber-400 truncate">
+  1931→                      স্যালারি তারিখ: {formatBengaliDate(b.salaryDate, { withYear: true })}
+  1932→                    </p>
+  1933→                  </div>
+  1934→                </div>
+  1935→                {b.bio && (
+  1936→                  <p className="text-xs text-muted-foreground mt-2 line-clamp-2">{b.bio}</p>
+  1937→                )}
+  1938→                <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+  1939→                  <Badge variant="outline" className="text-[10px]">{b._count.botPosts} posts</Badge>
+  1940→                  <Badge variant="outline" className="text-[10px]">{b._count.cronLogs} logs</Badge>
+  1941→                  {b._count.bloggerSources > 0 && (
+  1942→                    <Badge variant="outline" className="text-[10px] text-emerald-700 dark:text-emerald-400">
+  1943→                      <Images className="h-2.5 w-2.5 mr-0.5" />
+  1944→                      {b._count.bloggerSources} source{b._count.bloggerSources === 1 ? "" : "s"}
+  1945→                    </Badge>
+  1946→                  )}
+  1947→                </div>
+  1948→                <Separator className="my-3" />
+  1949→                <div className="flex items-center justify-between">
+  1950→                  <Switch
+  1951→                    checked={b.isActive}
+  1952→                    onCheckedChange={() => toggleActive(b)}
+  1953→                    aria-label="Toggle bot active"
+  1954→                  />
+  1955→                  <div className="flex gap-1">
+  1956→                    <Button
+  1957→                      variant="outline"
+  1958→                      size="sm"
+  1959→                      onClick={() => setPhotoBot(b)}
+  1960→                      title="Manage blogger photos"
+  1961→                    >
+  1962→                      <Images className="h-3.5 w-3.5" />
+  1963→                      <span className="ml-1 hidden sm:inline">Photos</span>
+  1964→                    </Button>
+  1965→                    <Button
+  1966→                      variant="ghost"
+  1967→                      size="sm"
+  1968→                      onClick={() => {
+  1969→                        setEditing(b);
+  1970→                        setDialogOpen(true);
+  1971→                      }}
+  1972→                      title="Edit bot"
+  1973→                    >
+  1974→                      <Pencil className="h-3.5 w-3.5" />
+  1975→                    </Button>
+  1976→                    <Button
+  1977→                      variant="ghost"
+  1978→                      size="sm"
+  1979→                      className="text-rose-600"
+  1980→                      onClick={() => setDeleteId(b.id)}
+  1981→                      title="Delete bot"
+  1982→                    >
+  1983→                      <Trash2 className="h-3.5 w-3.5" />
+  1984→                    </Button>
+  1985→                  </div>
+  1986→                </div>
+  1987→              </CardContent>
+  1988→            </Card>
+  1989→          ))}
+  1990→        </div>
+  1991→      )}
+  1992→
+  1993→      <BotDialog
+  1994→        key={editing?.id || "new"}
+  1995→        open={dialogOpen}
+  1996→        onOpenChange={(o) => {
+  1997→          setDialogOpen(o);
+  1998→          if (!o) setEditing(null);
+  1999→        }}
+  2000→        editing={editing}
+
+[showing lines 1-2000 of 5045; use offset=2001 with limit to continue reading]

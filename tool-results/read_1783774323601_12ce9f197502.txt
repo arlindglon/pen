@@ -1,0 +1,932 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useState } from "react";
+     4→import { toast } from "sonner";
+     5→import { signIn } from "next-auth/react";
+     6→import {
+     7→  Package, CheckCircle2, Send, Wallet, ArrowRight,
+     8→  Shield, Clock, Users, Award, BookOpen, Headphones, Star,
+     9→  PenTool, MapPin, Phone, User, Home, FileText, CreditCard,
+    10→  Truck, Banknote, ClipboardList, AlertCircle, Copy,
+    11→  Zap, Loader2, Upload,
+    12→} from "lucide-react";
+    13→import { Button } from "@/components/ui/button";
+    14→import { Card, CardContent } from "@/components/ui/card";
+    15→import { Badge } from "@/components/ui/badge";
+    16→import { Input } from "@/components/ui/input";
+    17→import { Label } from "@/components/ui/label";
+    18→import { Textarea } from "@/components/ui/textarea";
+    19→import { DISTRICTS } from "@/lib/constants";
+    20→import { navigateTo } from "@/lib/store";
+    21→
+    22→const STEPS = [
+    23→  {
+    24→    step: 1,
+    25→    title: "Receive Packets",
+    26→    titleBn: "পার্সেল গ্রহণ করুন",
+    27→    description: "আমরা আপনার ঠিকানায় পার্সেল পৌঁছে দেব। প্রতিটি পার্সেলে সুস্পষ্ট নির্দেশনা থাকবে।",
+    28→    details: [
+    29→      "Doorstep delivery via courier",
+    30→      "Clear instructions in each packet",
+    31→      "No upfront cost to you",
+    32→    ],
+    33→    icon: Package,
+    34→    color: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    35→  },
+    36→  {
+    37→    step: 2,
+    38→    title: "Complete Assigned Work",
+    39→    titleBn: "নির্ধারিত কাজ সম্পন্ন করুন",
+    40→    description: "প্রতিটি পার্সেলের সাথে থাকা নির্দেশনা অনুসরণ করে কাজ সম্পন্ন করুন। সহজ এবং পরিষ্কার।",
+    41→    details: [
+    42→      "Simple, step-by-step tasks",
+    43→      "No special skills required",
+    44→      "Work at your own pace",
+    45→      "Free training videos provided",
+    46→    ],
+    47→    icon: CheckCircle2,
+    48→    color: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
+    49→  },
+    50→  {
+    51→    step: 3,
+    52→    title: "Send Finished Packets",
+    53→    titleBn: "সম্পন্ন পার্সেল পাঠান",
+    54→    description: "কাজ শেষ হলে পার্সেল আমাদের ওয়্যারহাউজে ফেরত পাঠান। কুরিয়ার চার্জ আমরা বহন করি।",
+    55→    details: [
+    56→      "Free return shipping",
+    57→      "Pickup available on request",
+    58→      "Quality check within 24 hours",
+    59→    ],
+    60→    icon: Send,
+    61→    color: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
+    62→  },
+    63→  {
+    64→    step: 4,
+    65→    title: "Receive Salary",
+    66→    titleBn: "বেতন গ্রহণ করুন",
+    67→    description: "কাজ যাচাই হওয়ার পর আপনার বেতন সরাসরি বিকাশ/নগদ/ব্যাংকে প্রেরণ করা হবে।",
+    68→    details: [
+    69→      "Payment within 7 days of verification",
+    70→      "bKash, Nagad, Rocket, or Bank transfer",
+    71→      "Full transparency — see others' payments in community",
+    72→    ],
+    73→    icon: Wallet,
+    74→    color: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    75→  },
+    76→];
+    77→
+    78→const FEATURES = [
+    79→  { icon: Shield, title: "100% Safe & Secure", desc: "নো স্ক্যাম, নো ফ্রড। আমরা প্রমাণ দিয়ে বিশ্বাস তৈরি করি।" },
+    80→  { icon: Clock, title: "Flexible Hours", desc: "আপনার সময় অনুযায়ী কাজ করুন। কোনো নির্দিষ্ট সময় নেই।" },
+    81→  { icon: Users, title: "Active Community", desc: "৩,২০০+ কর্মীর সাথে যুক্ত হন এবং অভিজ্ঞতা শেয়ার করুন।" },
+    82→  { icon: Award, title: "Fair Payment", desc: "প্রতিটি পার্সেলের জন্য নির্ধারিত বেতন। কোনো লুকানো চার্জ নেই।" },
+    83→  { icon: BookOpen, title: "Free Training", desc: "ভিডিও টিউটোরিয়াল এবং গাইডলাইন সম্পূর্ণ ফ্রি।" },
+    84→  { icon: Headphones, title: "24/7 Support", desc: "যেকোনো সমস্যায় আমাদের সাপোর্ট টিম পাশে আছে।" },
+    85→];
+    86→
+    87→// Bengali digit helpers — convert 0-9 to ০-৯ and format numbers as Bengali BDT
+    88→function toBnDigits(input: string | number): string {
+    89→  return String(input).replace(/[0-9]/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+    90→}
+    91→function toBnBDT(n: number): string {
+    92→  return `${toBnDigits(n.toLocaleString("en-US"))}৳`;
+    93→}
+    94→
+    95→export function HowItWorksView() {
+    96→  const [pub, setPub] = useState<Record<string, string>>({});
+    97→
+    98→  useEffect(() => {
+    99→    fetch("/api/public-settings")
+   100→      .then((r) => (r.ok ? r.json() : {}))
+   101→      .then((d) => setPub(d || {}))
+   102→      .catch(() => {});
+   103→  }, []);
+   104→
+   105→  const registrationFee = parseInt(pub.registration_fee) || 510;
+   106→  const totalSalary = parseInt(pub.job_total_salary) || 25000;
+   107→  const advancePayment = parseInt(pub.job_advance_payment) || 12500;
+   108→  const deliveryCharge = parseInt(pub.job_delivery_charge) || 150;
+   109→  const withdrawCondition = parseInt(pub.job_withdraw_condition) || 2199;
+   110→  const registrationNumber = pub.registration_number || "01351030191";
+   111→
+   112→  return (
+   113→    <div className="flex flex-col">
+   114→      {/* Hero */}
+   115→      <section className="relative overflow-hidden border-b border-border">
+   116→        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-amber-500/5" />
+   117→        <div className="container relative mx-auto px-4 py-16 text-center">
+   118→          <Badge variant="secondary" className="mb-4">
+   119→            <Package className="h-3 w-3 mr-1" />
+   120→            How It Works
+   121→          </Badge>
+   122→          <h1 className="text-3xl md:text-5xl font-bold mb-4">
+   123→            মাত্র <span className="gradient-text">৪টি ধাপে</span> শুরু করুন
+   124→          </h1>
+   125→          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+   126→            সহজ, স্বচ্ছ, এবং দ্রুত। নিবন্ধন থেকে প্রথম বেতন পর্যন্ত — পুরো প্রক্রিয়াটি এখানে ব্যাখ্যা করা হলো।
+   127→          </p>
+   128→        </div>
+   129→      </section>
+   130→
+   131→      {/* ============ JOB DETAILS ============ */}
+   132→      <JobDetailsSection
+   133→        registrationFee={registrationFee}
+   134→        totalSalary={totalSalary}
+   135→        advancePayment={advancePayment}
+   136→        deliveryCharge={deliveryCharge}
+   137→        withdrawCondition={withdrawCondition}
+   138→        jobDetailsIntro={pub.job_details_intro}
+   139→        jobRequirements={pub.job_requirements}
+   140→        jobImportantNotes={pub.job_important_notes}
+   141→        jobDeliveryPaymentProcess={pub.job_delivery_payment_process}
+   142→      />
+   143→
+   144→      {/* Timeline */}
+   145→      <section className="container mx-auto px-4 py-16">
+   146→        <div className="max-w-4xl mx-auto">
+   147→          {STEPS.map((step, index) => {
+   148→            const Icon = step.icon;
+   149→            const isLast = index === STEPS.length - 1;
+   150→            return (
+   151→              <div key={step.step} className="relative flex gap-6 pb-12">
+   152→                {/* Timeline line */}
+   153→                {!isLast && (
+   154→                  <div className="absolute left-7 top-16 bottom-0 w-0.5 bg-gradient-to-b from-primary/30 to-primary/10" />
+   155→                )}
+   156→
+   157→                {/* Step icon */}
+   158→                <div className={`relative z-10 flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full ${step.color} border-2 border-background shadow-md`}>
+   159→                  <Icon className="h-6 w-6" />
+   160→                  <div className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+   161→                    {step.step}
+   162→                  </div>
+   163→                </div>
+   164→
+   165→                {/* Content */}
+   166→                <Card className="flex-1 hover:shadow-md transition-shadow">
+   167→                  <CardContent className="p-6">
+   168→                    <div className="flex items-start justify-between mb-2 flex-wrap gap-2">
+   169→                      <div>
+   170→                        <h3 className="text-xl font-bold">{step.title}</h3>
+   171→                        <p className="text-sm text-primary font-medium">{step.titleBn}</p>
+   172→                      </div>
+   173→                    </div>
+   174→                    <p className="text-muted-foreground mb-4">{step.description}</p>
+   175→                    <ul className="space-y-2">
+   176→                      {step.details.map((detail, i) => (
+   177→                        <li key={i} className="flex items-start gap-2 text-sm">
+   178→                          <CheckCircle2 className="h-4 w-4 text-emerald-500 mt-0.5 flex-shrink-0" />
+   179→                          <span>{detail}</span>
+   180→                        </li>
+   181→                      ))}
+   182→                    </ul>
+   183→                  </CardContent>
+   184→                </Card>
+   185→              </div>
+   186→            );
+   187→          })}
+   188→        </div>
+   189→      </section>
+   190→
+   191→      {/* Features */}
+   192→      <section className="bg-muted/30 py-16">
+   193→        <div className="container mx-auto px-4">
+   194→          <div className="text-center mb-10">
+   195→            <Badge variant="secondary" className="mb-2">
+   196→              <Star className="h-3 w-3 mr-1" />
+   197→              Why Choose Us
+   198→            </Badge>
+   199→            <h2 className="text-2xl md:text-3xl font-bold">
+   200→              কেন হাজারো মানুষ আমাদের বিশ্বাস করে
+   201→            </h2>
+   202→          </div>
+   203→
+   204→          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   205→            {FEATURES.map((feature) => {
+   206→              const Icon = feature.icon;
+   207→              return (
+   208→                <Card key={feature.title} className="hover:shadow-md transition-shadow">
+   209→                  <CardContent className="p-6">
+   210→                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4">
+   211→                      <Icon className="h-6 w-6" />
+   212→                    </div>
+   213→                    <h3 className="font-semibold mb-1">{feature.title}</h3>
+   214→                    <p className="text-sm text-muted-foreground">{feature.desc}</p>
+   215→                  </CardContent>
+   216→                </Card>
+   217→              );
+   218→            })}
+   219→          </div>
+   220→        </div>
+   221→      </section>
+   222→
+   223→      {/* Process Summary */}
+   224→      <section className="container mx-auto px-4 py-16">
+   225→        <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+   226→          <CardContent className="p-8">
+   227→            <h2 className="text-2xl font-bold mb-6 text-center">পুরো প্রক্রিয়া এক নজরে</h2>
+   228→            <div className="flex flex-col md:flex-row items-center justify-center gap-4">
+   229→              {STEPS.map((step, i) => {
+   230→                const Icon = step.icon;
+   231→                return (
+   232→                  <div key={step.step} className="flex items-center gap-4">
+   233→                    <div className="flex flex-col items-center text-center max-w-[140px]">
+   234→                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary mb-2">
+   235→                        <Icon className="h-5 w-5" />
+   236→                      </div>
+   237→                      <span className="text-sm font-medium">{step.title}</span>
+   238→                    </div>
+   239→                    {i < STEPS.length - 1 && (
+   240→                      <ArrowRight className="h-5 w-5 text-primary/40 hidden md:block" />
+   241→                    )}
+   242→                  </div>
+   243→                );
+   244→              })}
+   245→            </div>
+   246→          </CardContent>
+   247→        </Card>
+   248→      </section>
+   249→
+   250→      {/* ============ APPLICATION FORM ============ */}
+   251→      <ApplicationFormSection
+   252→        registrationNumber={registrationNumber}
+   253→        registrationFee={registrationFee}
+   254→      />
+   255→
+   256→      {/* CTA */}
+   257→      <section className="container mx-auto px-4 pb-28 md:pb-16">
+   258→        <div className="text-center">
+   259→          <h2 className="text-2xl md:text-3xl font-bold mb-4">প্রস্তুত শুরু করতে?</h2>
+   260→          <p className="text-muted-foreground mb-6 max-w-xl mx-auto">
+   261→            নিবন্ধন সম্পূর্ণ ফ্রি। আজই যোগ দিন এবং বাড়িতে বসে আয় শুরু করুন।
+   262→          </p>
+   263→          <div className="flex flex-wrap items-center justify-center gap-3">
+   264→            <Button size="lg" onClick={() => navigateTo("signup")} className="h-12 px-8">
+   265→              Register Now — Free
+   266→              <ArrowRight className="ml-2 h-4 w-4" />
+   267→            </Button>
+   268→            <Button size="lg" variant="outline" onClick={() => navigateTo("community")} className="h-12 px-8">
+   269→              See Community First
+   270→            </Button>
+   271→          </div>
+   272→        </div>
+   273→      </section>
+   274→
+   275→      {/* ============ STICKY BRAIN-WASH REGISTRATION BUTTON ============ */}
+   276→      {/* Visible only on the How It Works view. Mobile: full-width bottom bar.
+   277→          Desktop: floating rounded pill bottom-right. Pulses + glows to feel
+   278→          urgent. Clicking smooth-scrolls to #application-form. */}
+   279→      <div className="fixed bottom-0 left-0 right-0 z-50 md:bottom-6 md:right-6 md:left-auto md:w-auto">
+   280→        <button
+   281→          type="button"
+   282→          onClick={() =>
+   283→            document
+   284→              .getElementById("application-form")
+   285→              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+   286→          }
+   287→          aria-label="এখনই রেজিস্টার করুন"
+   288→          className="group relative flex w-full items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-emerald-600 px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-amber-500/40 ring-2 ring-amber-300/40 animate-pulse transition-all hover:from-amber-600 hover:to-emerald-700 hover:shadow-amber-500/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/60 md:w-auto md:rounded-full md:py-3.5 md:px-7"
+   289→        >
+   290→          <Zap className="h-5 w-5 flex-shrink-0" />
+   291→          <span className="whitespace-nowrap">📝 এখনই রেজিস্টার করুন</span>
+   292→          <span suppressHydrationWarning className="hidden md:inline text-amber-50/90 text-sm font-bold">
+   293→            — মাত্র {toBnBDT(registrationFee)}
+   294→          </span>
+   295→          <ArrowRight className="h-4 w-4 flex-shrink-0 transition-transform group-hover:translate-x-1" />
+   296→        </button>
+   297→      </div>
+   298→    </div>
+   299→  );
+   300→}
+   301→
+   302→// ============================================================
+   303→// JOB DETAILS SECTION — কাজের বিস্তারিত বিবরণ
+   304→// ============================================================
+   305→
+   306→const JOB_HIGHLIGHTS = [
+   307→  {
+   308→    icon: MapPin,
+   309→    title: "যেকোনো জেলা থেকে কাজ",
+   310→    desc: "বাংলাদেশের যেকোনো জেলা থেকে কাজ করতে পারবেন এবং বাসায় বসে কাজ করতে পারবেন।",
+   311→    color: "bg-emerald-500/10 text-emerald-600",
+   312→  },
+   313→  {
+   314→    icon: PenTool,
+   315→    title: "১০ হাজার পিস কলম",
+   316→    desc: "একেক টার্মে ১০ হাজার পিস করে কলম ও প্যাকেট দেওয়া হবে।",
+   317→    color: "bg-teal-500/10 text-teal-600",
+   318→  },
+   319→  {
+   320→    icon: Package,
+   321→    title: "১২ পিস প্রতি প্যাকেট",
+   322→    desc: "একেকটা প্যাকেটে ১২ পিস করে কলম ভরে প্যাকেটের মুখে থাকা গাম স্টিকার তুলে মুখ লাগিয়ে দিতে হবে।",
+   323→    color: "bg-cyan-500/10 text-cyan-600",
+   324→  },
+   325→  {
+   326→    icon: Clock,
+   327→    title: "১ মাসে কমপ্লিট",
+   328→    desc: "১ মাসে প্যাকিং কাজ কমপ্লিট করার চেষ্টা করতে হবে। আগে শেষ হলে নতুন প্রোডাক্ট নিতে পারবেন।",
+   329→    color: "bg-amber-500/10 text-amber-600",
+   330→  },
+   331→];
+   332→
+   333→interface JobDetailsProps {
+   334→  registrationFee: number;
+   335→  totalSalary: number;
+   336→  advancePayment: number;
+   337→  deliveryCharge: number;
+   338→  withdrawCondition: number;
+   339→  jobDetailsIntro?: string;
+   340→  jobRequirements?: string;
+   341→  jobImportantNotes?: string;
+   342→  jobDeliveryPaymentProcess?: string;
+   343→}
+   344→
+   345→function JobDetailsSection({
+   346→  registrationFee,
+   347→  totalSalary,
+   348→  advancePayment,
+   349→  deliveryCharge,
+   350→  withdrawCondition,
+   351→  jobDetailsIntro,
+   352→  jobRequirements,
+   353→  jobImportantNotes,
+   354→  jobDeliveryPaymentProcess,
+   355→}: JobDetailsProps) {
+   356→  const paymentBreakdown = [
+   357→    { label: "মোট বেতন", amount: toBnBDT(totalSalary), note: "১ মাসে কমপ্লিট করলে", highlight: true },
+   358→    { label: "অ্যাডভান্স পেমেন্ট", amount: toBnBDT(advancePayment), note: "পার্সেল পৌঁছানোর সাথে ডেলিভারি ম্যান আডভান্স দেবে" },
+   359→    { label: "কাজ শেষে", amount: toBnBDT(totalSalary - advancePayment), note: "কাজ কমপ্লিট হলে বাকি বেতন পাবেন" },
+   360→  ];
+   361→
+   362→  const requirements = jobRequirements
+   363→    ? jobRequirements.split("\n").map((l) => l.trim()).filter(Boolean)
+   364→    : [
+   365→        "নিজের ছবি (পাসপোর্ট সাইজ)",
+   366→        "ভোটার আইডি কার্ড বা জন্ম নিবন্ধনের ছবি",
+   367→        "মোবাইল নাম্বার",
+   368→        `${toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি`,
+   369→        "সঠিক ঠিকানা (গ্রাম, থানা, জেলা)",
+   370→      ];
+   371→
+   372→  const importantNotes = jobImportantNotes
+   373→    ? jobImportantNotes.split("\n").map((l) => l.trim()).filter(Boolean)
+   374→    : [
+   375→        "রেজিস্ট্রেশন ছাড়া কাজ প্রদান করা হয় না।",
+   376→        `ডেলিভারি চার্জ ${toBnBDT(deliveryCharge)} (কুরিয়ার সার্ভিসের)।`,
+   377→        "আমাদের কোম্পানির নিয়ম মেনে কাজ করতে হবে।",
+   378→        "আপনি আমাদের ঠিকানায় এসে ভিজিট করতে পারেন।",
+   379→      ];
+   380→
+   381→  const introText = jobDetailsIntro ||
+   382→    `কলম প্যাকিংয়ের কাজ — বাসায় বসেই করুন, মাসে ${toBnBDT(totalSalary)} পর্যন্ত আয় করুন।`;
+   383→
+   384→  const deliveryProcessParagraph = jobDeliveryPaymentProcess ||
+   385→    `ডেলিভারি ম্যান যে পার্সেল দেবে — ওই কাটুনের ভিতরে খামের ভিতর ${toBnBDT(advancePayment)} পাবেন। আপনার কলম রেডি হয়ে গেলে ডেলিভারি ম্যান যখন আনতে যাবে তখন বাকি ${toBnBDT(totalSalary - advancePayment)} দেবে। আবার নতুন পণ্য দেবে।`;
+   386→
+   387→  return (
+   388→    <section className="container mx-auto px-4 py-16">
+   389→      <div className="max-w-5xl mx-auto space-y-8">
+   390→        {/* Header */}
+   391→        <div className="text-center">
+   392→          <Badge className="mb-3 bg-primary/10 text-primary border-primary/20">
+   393→            <FileText className="h-3 w-3 mr-1" />
+   394→            জব ডিটেইলস
+   395→          </Badge>
+   396→          <h2 className="text-3xl md:text-4xl font-extrabold mb-3">
+   397→            কাজের বিস্তারিত <span className="gradient-text">বিবরণ</span>
+   398→          </h2>
+   399→          <p suppressHydrationWarning className="text-muted-foreground max-w-2xl mx-auto">
+   400→            {introText}
+   401→          </p>
+   402→        </div>
+   403→
+   404→        {/* Job Highlights Grid */}
+   405→        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   406→          {JOB_HIGHLIGHTS.map((item, i) => {
+   407→            const Icon = item.icon;
+   408→            return (
+   409→              <Card key={i} className="hover:shadow-md transition-shadow">
+   410→                <CardContent className="p-5">
+   411→                  <div className="flex items-start gap-4">
+   412→                    <div className={`flex h-12 w-12 items-center justify-center rounded-xl flex-shrink-0 ${item.color}`}>
+   413→                      <Icon className="h-6 w-6" />
+   414→                    </div>
+   415→                    <div>
+   416→                      <h3 className="font-bold mb-1">{item.title}</h3>
+   417→                      <p className="text-sm text-muted-foreground">{item.desc}</p>
+   418→                    </div>
+   419→                  </div>
+   420→                </CardContent>
+   421→              </Card>
+   422→            );
+   423→          })}
+   424→        </div>
+   425→
+   426→        {/* Payment Breakdown */}
+   427→        <Card className="border-emerald-500/20 bg-gradient-to-br from-emerald-500/5 to-transparent overflow-hidden">
+   428→          <CardContent className="p-6 md:p-8">
+   429→            <div className="flex items-center gap-2 mb-6">
+   430→              <Banknote className="h-6 w-6 text-emerald-600" />
+   431→              <h3 className="text-xl font-bold">পেমেন্ট ব্রেকডাউন</h3>
+   432→            </div>
+   433→            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+   434→              {paymentBreakdown.map((p, i) => (
+   435→                <div
+   436→                  key={i}
+   437→                  className={[
+   438→                    "rounded-xl p-5 text-center",
+   439→                    p.highlight
+   440→                      ? "bg-emerald-600 text-white shadow-lg"
+   441→                      : "bg-card border border-border",
+   442→                  ].join(" ")}
+   443→                >
+   444→                  <p className={`text-xs mb-2 ${p.highlight ? "text-emerald-50" : "text-muted-foreground"}`}>
+   445→                    {p.label}
+   446→                  </p>
+   447→                  <p className={`text-3xl font-extrabold mb-2 ${p.highlight ? "text-white" : "text-emerald-600"}`}>
+   448→                    {p.amount}
+   449→                  </p>
+   450→                  <p className={`text-xs ${p.highlight ? "text-emerald-50/90" : "text-muted-foreground"}`}>
+   451→                    {p.note}
+   452→                  </p>
+   453→                </div>
+   454→              ))}
+   455→            </div>
+   456→          </CardContent>
+   457→        </Card>
+   458→
+   459→        {/* Requirements */}
+   460→        <Card>
+   461→          <CardContent className="p-6 md:p-8">
+   462→            <div className="flex items-center gap-2 mb-4">
+   463→              <ClipboardList className="h-6 w-6 text-primary" />
+   464→              <h3 className="text-xl font-bold">যা যা লাগবে</h3>
+   465→            </div>
+   466→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   467→              {requirements.map((r, i) => (
+   468→                <div key={i} className="flex items-start gap-2">
+   469→                  <CheckCircle2 className="h-5 w-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+   470→                  <span className="text-sm">{r}</span>
+   471→                </div>
+   472→              ))}
+   473→            </div>
+   474→          </CardContent>
+   475→        </Card>
+   476→
+   477→        {/* Registration Process */}
+   478→        <Card className="border-primary/20">
+   479→          <CardContent className="p-6 md:p-8">
+   480→            <div className="flex items-center gap-2 mb-6">
+   481→              <CreditCard className="h-6 w-6 text-primary" />
+   482→              <h3 className="text-xl font-bold">রেজিস্ট্রেশন প্রক্রিয়া</h3>
+   483→            </div>
+   484→            <div className="space-y-4">
+   485→              {[
+   486→                { step: "১", title: "আবেদন ফর্ম পূরণ", desc: "নিচের ফর্মটি পূরণ করুন অথবা মেসেঞ্জারে সুন্দর করে ঠিকানা লিখে পাঠান।" },
+   487→                { step: "২", title: `${toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি`, desc: "নির্দেশিত বিকাশ নম্বরে পার্সোনাল সেন্ড মানি করুন। টাকা পাঠিয়ে লাস্ট নম্বর বা স্ক্রিনশট দিন।" },
+   488→                { step: "৩", title: "ডেলিভারি কনফার্মেশন", desc: "রেজিস্ট্রেশন হলে ২৪-৪৮ ঘন্টার মধ্যে ডেলিভারি পাবেন। ডেলিভারি ম্যান কল দিলে কোড দিয়ে পার্সেল রিসিভ করুন।" },
+   489→                { step: "৪", title: "অ্যাডভান্স গ্রহণ ও কাজ শুরু", desc: `পার্সেলের খামের ভিতর ${toBnBDT(advancePayment)} অ্যাডভান্স পাবেন। কাজ শেষ হলে বাকি ${toBnBDT(totalSalary - advancePayment)}।` },
+   490→              ].map((s, i) => (
+   491→                <div key={i} className="flex items-start gap-4">
+   492→                  <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm">
+   493→                    {s.step}
+   494→                  </div>
+   495→                  <div className="pt-1">
+   496→                    <p className="font-semibold">{s.title}</p>
+   497→                    <p className="text-sm text-muted-foreground">{s.desc}</p>
+   498→                  </div>
+   499→                </div>
+   500→              ))}
+   501→            </div>
+   502→          </CardContent>
+   503→        </Card>
+   504→
+   505→        {/* Important Notes */}
+   506→        <Card className="border-amber-500/20 bg-amber-500/5">
+   507→          <CardContent className="p-6">
+   508→            <div className="flex items-start gap-3">
+   509→              <AlertCircle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
+   510→              <div className="space-y-2 text-sm">
+   511→                <p className="font-semibold text-amber-700 dark:text-amber-400">গুরুত্বপূর্ণ নোট:</p>
+   512→                <ul suppressHydrationWarning className="space-y-1 text-muted-foreground">
+   513→                  {importantNotes.map((n, i) => (
+   514→                    <li key={i}>• {n}</li>
+   515→                  ))}
+   516→                </ul>
+   517→              </div>
+   518→            </div>
+   519→          </CardContent>
+   520→        </Card>
+   521→
+   522→        {/* Delivery Process */}
+   523→        <Card className="border-cyan-500/20">
+   524→          <CardContent className="p-6 md:p-8">
+   525→            <div className="flex items-center gap-2 mb-4">
+   526→              <Truck className="h-6 w-6 text-cyan-600" />
+   527→              <h3 className="text-xl font-bold">ডেলিভারি ও পেমেন্ট প্রক্রিয়া</h3>
+   528→            </div>
+   529→            <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground leading-relaxed space-y-2">
+   530→              <p suppressHydrationWarning>{deliveryProcessParagraph}</p>
+   531→              <div className="flex items-start gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3 mt-3">
+   532→                <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+   533→                <p className="text-sm text-foreground">
+   534→                  <strong>গুরুত্বপূর্ণ:</strong> ডেলিভারি ম্যান কল দিলে{" "}
+   535→                  <span suppressHydrationWarning className="font-bold text-amber-600">{toBnBDT(withdrawCondition)} উইথড্র কন্ডিশনে</span>{" "}
+   536→                  আমাদের অফিসে পেমেন্ট করবেন। পেমেন্ট করে লাস্ট নম্বর অথবা স্ক্রিনশট দিবেন।
+   537→                </p>
+   538→              </div>
+   539→              <p className="text-xs italic mt-2">আপনার নম্বরে একটা কোড যাবে — কোডটি ডেলিভারি ম্যানকে দিয়ে দিবেন। ডেলিভারি ম্যান কোড দেখে আপনার পার্সেল চিনে বের করে আপনার বাসায় চলে যাবে।</p>
+   540→            </div>
+   541→          </CardContent>
+   542→        </Card>
+   543→      </div>
+   544→    </section>
+   545→  );
+   546→}
+   547→
+   548→// ============================================================
+   549→// APPLICATION FORM SECTION — আবেদন ফর্ম
+   550→// ============================================================
+   551→
+   552→interface ApplicationFormProps {
+   553→  registrationNumber: string;
+   554→  registrationFee: number;
+   555→}
+   556→
+   557→function ApplicationFormSection({ registrationNumber, registrationFee }: ApplicationFormProps) {
+   558→  const [form, setForm] = useState({
+   559→    name: "",
+   560→    village: "",
+   561→    thana: "",
+   562→    district: "",
+   563→    phone: "",
+   564→    photoUrl: "",
+   565→    voterIdUrl: "",
+   566→  });
+   567→  const [submitted, setSubmitted] = useState(false);
+   568→  const [loading, setLoading] = useState(false);
+   569→
+   570→  // Read an image File as a base64 data URL and stash it in form state.
+   571→  // The phone-signup API stores this directly in User.image (photo) and
+   572→  // User.bio (voter ID) — no separate upload endpoint is needed.
+   573→  const handleFile =
+   574→    (key: "photoUrl" | "voterIdUrl") =>
+   575→    (e: React.ChangeEvent<HTMLInputElement>) => {
+   576→      const file = e.target.files?.[0];
+   577→      if (!file) return;
+   578→      if (!file.type.startsWith("image/")) {
+   579→        toast.error("শুধুমাত্র ছবি ফাইল আপলোড করুন");
+   580→        e.target.value = "";
+   581→        return;
+   582→      }
+   583→      // 3 MB cap — base64 inflates by ~33%, and we POST it inline.
+   584→      if (file.size > 3 * 1024 * 1024) {
+   585→        toast.error("ছবির সাইজ ৩MB এর কম রাখুন");
+   586→        e.target.value = "";
+   587→        return;
+   588→      }
+   589→      const reader = new FileReader();
+   590→      reader.onload = () => {
+   591→        const dataUrl = reader.result as string;
+   592→        setForm((prev) => ({ ...prev, [key]: dataUrl }));
+   593→      };
+   594→      reader.onerror = () => toast.error("ছবি পড়তে সমস্যা হয়েছে");
+   595→      reader.readAsDataURL(file);
+   596→    };
+   597→
+   598→  const handleSubmit = async (e: React.FormEvent) => {
+   599→    e.preventDefault();
+   600→
+   601→    // Validate required fields: name, phone, district, photoUrl, voterIdUrl
+   602→    // (village + thana are optional but recommended).
+   603→    if (!form.name.trim()) {
+   604→      toast.error("নাম লিখুন");
+   605→      return;
+   606→    }
+   607→    if (!form.phone.trim()) {
+   608→      toast.error("ফোন নম্বর দিন");
+   609→      return;
+   610→    }
+   611→    if (!/^\+?880?1\d{9}$|^01\d{9}$/.test(form.phone.replace(/[\s-]/g, ""))) {
+   612→      toast.error("সঠিক ফোন নম্বর দিন (যেমন 01XXXXXXXXX)");
+   613→      return;
+   614→    }
+   615→    if (!form.district) {
+   616→      toast.error("জেলা নির্বাচন করুন");
+   617→      return;
+   618→    }
+   619→    if (!form.photoUrl) {
+   620→      toast.error("আপনার ছবি আপলোড করুন");
+   621→      return;
+   622→    }
+   623→    if (!form.voterIdUrl) {
+   624→      toast.error("ভোটার আইডি / জন্ম নিবন্ধনের ছবি আপলোড করুন");
+   625→      return;
+   626→    }
+   627→
+   628→    setLoading(true);
+   629→    try {
+   630→      // 1. Create the phone-based account (no password).
+   631→      const res = await fetch("/api/auth/phone-signup", {
+   632→        method: "POST",
+   633→        headers: { "Content-Type": "application/json" },
+   634→        body: JSON.stringify({
+   635→          name: form.name,
+   636→          phone: form.phone,
+   637→          village: form.village,
+   638→          thana: form.thana,
+   639→          district: form.district,
+   640→          photoUrl: form.photoUrl,
+   641→          voterIdUrl: form.voterIdUrl,
+   642→        }),
+   643→      });
+   644→
+   645→      // Phone already registered → send user to login.
+   646→      if (res.status === 409) {
+   647→        toast.error("এই নম্বরে অ্যাকাউন্ট আছে। লগইন করুন।");
+   648→        navigateTo("login");
+   649→        return;
+   650→      }
+   651→      // Validation error from server.
+   652→      if (res.status === 400) {
+   653→        const data = await res.json().catch(() => ({}));
+   654→        toast.error(data?.error || "তথ্য সঠিক নয়। আবার চেষ্টা করুন।");
+   655→        return;
+   656→      }
+   657→      if (!res.ok) {
+   658→        toast.error("অ্যাকাউন্ট তৈরিতে সমস্যা হয়েছে। আবার চেষ্টা করুন।");
+   659→        return;
+   660→      }
+   661→
+   662→      // 2. Auto-login via the NextAuth "phone" provider.
+   663→      const normalizedPhone = form.phone.replace(/[\s-]/g, "");
+   664→      const loginResult = await signIn("phone", {
+   665→        phone: normalizedPhone,
+   666→        redirect: false,
+   667→      });
+   668→
+   669→      // 3. Reveal the success card (with bKash payment instructions)
+   670→      //    regardless of whether auto-login succeeded — the account
+   671→      //    exists, and the user must still pay the registration fee.
+   672→      setSubmitted(true);
+   673→
+   674→      if (loginResult?.error) {
+   675→        // Account created but auto-login failed — user can log in later
+   676→        // from the auth page using their phone number.
+   677→        toast.success("অ্যাকাউন্ট তৈরি! পেমেন্ট সম্পন্ন করুন।");
+   678→      } else {
+   679→        toast.success("অ্যাকাউন্ট তৈরি! স্বাগতম।");
+   680→      }
+   681→    } catch {
+   682→      toast.error("নেটওয়ার্ক সমস্যা। আবার চেষ্টা করুন।");
+   683→    } finally {
+   684→      setLoading(false);
+   685→    }
+   686→  };
+   687→
+   688→  const copyNumber = () => {
+   689→    navigator.clipboard.writeText(registrationNumber);
+   690→    toast.success("নম্বর কপি হয়েছে");
+   691→  };
+   692→
+   693→  return (
+   694→    <section id="application-form" className="bg-muted/30 py-16 scroll-mt-4">
+   695→      <div className="container mx-auto px-4">
+   696→        <div className="max-w-3xl mx-auto">
+   697→          <div className="text-center mb-8">
+   698→            <Badge className="mb-3 bg-primary/10 text-primary border-primary/20">
+   699→              <ClipboardList className="h-3 w-3 mr-1" />
+   700→              আবেদন ফর্ম
+   701→            </Badge>
+   702→            <h2 className="text-3xl md:text-4xl font-extrabold mb-3">
+   703→              এখনই <span className="gradient-text">আবেদন করুন</span>
+   704→            </h2>
+   705→            <p suppressHydrationWarning className="text-muted-foreground">
+   706→              নিচের ফর্মটি পূরণ করুন এবং {toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি প্রদান করে কাজ শুরু করুন।
+   707→            </p>
+   708→          </div>
+   709→
+   710→          {!submitted ? (
+   711→            <Card>
+   712→              <CardContent className="p-6 md:p-8">
+   713→                <form onSubmit={handleSubmit} className="space-y-4">
+   714→                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+   715→                    <div className="space-y-1.5">
+   716→                      <Label htmlFor="name" className="flex items-center gap-1.5">
+   717→                        <User className="h-3.5 w-3.5" /> আপনার নাম *
+   718→                      </Label>
+   719→                      <Input
+   720→                        id="name"
+   721→                        value={form.name}
+   722→                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+   723→                        placeholder="আপনার পূর্ণ নাম"
+   724→                        required
+   725→                        disabled={loading}
+   726→                      />
+   727→                    </div>
+   728→                    <div className="space-y-1.5">
+   729→                      <Label htmlFor="phone" className="flex items-center gap-1.5">
+   730→                        <Phone className="h-3.5 w-3.5" /> ফোন নম্বর *
+   731→                      </Label>
+   732→                      <Input
+   733→                        id="phone"
+   734→                        type="tel"
+   735→                        inputMode="tel"
+   736→                        value={form.phone}
+   737→                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+   738→                        placeholder="01XXXXXXXXX"
+   739→                        maxLength={14}
+   740→                        required
+   741→                        disabled={loading}
+   742→                      />
+   743→                    </div>
+   744→                    <div className="space-y-1.5">
+   745→                      <Label htmlFor="village" className="flex items-center gap-1.5">
+   746→                        <Home className="h-3.5 w-3.5" /> গ্রামের নাম
+   747→                        <span className="text-xs text-muted-foreground">(ঐচ্ছিক)</span>
+   748→                      </Label>
+   749→                      <Input
+   750→                        id="village"
+   751→                        value={form.village}
+   752→                        onChange={(e) => setForm({ ...form, village: e.target.value })}
+   753→                        placeholder="গ্রামের নাম"
+   754→                        disabled={loading}
+   755→                      />
+   756→                    </div>
+   757→                    <div className="space-y-1.5">
+   758→                      <Label htmlFor="thana" className="flex items-center gap-1.5">
+   759→                        <MapPin className="h-3.5 w-3.5" /> থানার নাম
+   760→                        <span className="text-xs text-muted-foreground">(ঐচ্ছিক)</span>
+   761→                      </Label>
+   762→                      <Input
+   763→                        id="thana"
+   764→                        value={form.thana}
+   765→                        onChange={(e) => setForm({ ...form, thana: e.target.value })}
+   766→                        placeholder="থানার নাম"
+   767→                        disabled={loading}
+   768→                      />
+   769→                    </div>
+   770→                  </div>
+   771→                  <div className="space-y-1.5">
+   772→                    <Label htmlFor="district" className="flex items-center gap-1.5">
+   773→                      <MapPin className="h-3.5 w-3.5" /> জেলার নাম *
+   774→                    </Label>
+   775→                    <select
+   776→                      id="district"
+   777→                      value={form.district}
+   778→                      onChange={(e) => setForm({ ...form, district: e.target.value })}
+   779→                      required
+   780→                      disabled={loading}
+   781→                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+   782→                    >
+   783→                      <option value="">জেলা নির্বাচন করুন</option>
+   784→                      {DISTRICTS.map((d) => (
+   785→                        <option key={d} value={d}>{d}</option>
+   786→                      ))}
+   787→                    </select>
+   788→                  </div>
+   789→
+   790→                  {/* ============ PHOTO UPLOADS ============ */}
+   791→                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+   792→                    {/* Passport photo */}
+   793→                    <div className="space-y-1.5">
+   794→                      <Label htmlFor="photo" className="flex items-center gap-1.5">
+   795→                        <Upload className="h-3.5 w-3.5" /> আপনার ছবি (পাসপোর্ট সাইজ) *
+   796→                      </Label>
+   797→                      <div className="flex items-center gap-3">
+   798→                        <Input
+   799→                          id="photo"
+   800→                          type="file"
+   801→                          accept="image/*"
+   802→                          onChange={handleFile("photoUrl")}
+   803→                          disabled={loading}
+   804→                          className="cursor-pointer p-1.5 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-1 file:text-primary"
+   805→                        />
+   806→                        {form.photoUrl && (
+   807→                           
+   808→                          <img
+   809→                            src={form.photoUrl}
+   810→                            alt="ছবি প্রিভিউ"
+   811→                            className="h-16 w-16 flex-shrink-0 rounded-md border border-emerald-500/30 object-cover"
+   812→                          />
+   813→                        )}
+   814→                      </div>
+   815→                      <p className="text-xs text-muted-foreground">JPG/PNG, ৩MB এর কম।</p>
+   816→                    </div>
+   817→
+   818→                    {/* Voter ID / birth registration photo */}
+   819→                    <div className="space-y-1.5">
+   820→                      <Label htmlFor="voterId" className="flex items-center gap-1.5">
+   821→                        <Upload className="h-3.5 w-3.5" /> ভোটার আইডি কার্ড বা জন্ম নিবন্ধনের ছবি *
+   822→                      </Label>
+   823→                      <div className="flex items-center gap-3">
+   824→                        <Input
+   825→                          id="voterId"
+   826→                          type="file"
+   827→                          accept="image/*"
+   828→                          onChange={handleFile("voterIdUrl")}
+   829→                          disabled={loading}
+   830→                          className="cursor-pointer p-1.5 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-1 file:text-primary"
+   831→                        />
+   832→                        {form.voterIdUrl && (
+   833→                           
+   834→                          <img
+   835→                            src={form.voterIdUrl}
+   836→                            alt="ভোটার আইডি প্রিভিউ"
+   837→                            className="h-16 w-16 flex-shrink-0 rounded-md border border-amber-500/30 object-cover"
+   838→                          />
+   839→                        )}
+   840→                      </div>
+   841→                      <p className="text-xs text-muted-foreground">স্পষ্ট ছবি দিন, লেখা পড়ার মতো।</p>
+   842→                    </div>
+   843→                  </div>
+   844→
+   845→                  <Button type="submit" size="lg" className="w-full h-12" disabled={loading}>
+   846→                    {loading ? (
+   847→                      <>
+   848→                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+   849→                        অ্যাকাউন্ট তৈরি হচ্ছে...
+   850→                      </>
+   851→                    ) : (
+   852→                      <>
+   853→                        আবেদন জমা দিন
+   854→                        <ArrowRight className="ml-2 h-4 w-4" />
+   855→                      </>
+   856→                    )}
+   857→                  </Button>
+   858→                  <p className="text-center text-xs text-muted-foreground">
+   859→                    জমা দিলে আপনার ফোন নম্বর দিয়ে একটি অ্যাকাউন্ট তৈরি হবে এবং স্বয়ংক্রিয়ভাবে লগইন হবে।
+   860→                  </p>
+   861→                </form>
+   862→              </CardContent>
+   863→            </Card>
+   864→          ) : (
+   865→            <Card className="border-emerald-500/30">
+   866→              <CardContent className="p-6 md:p-8">
+   867→                <div className="text-center mb-6">
+   868→                  <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10">
+   869→                    <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+   870→                  </div>
+   871→                  <h3 className="text-2xl font-bold mb-2">আপনার অ্যাকাউন্ট তৈরি হয়ে গেছে!</h3>
+   872→                  <p suppressHydrationWarning className="text-muted-foreground">
+   873→                    এখন {toBnBDT(registrationFee)} রেজিস্ট্রেশন ফি প্রদান করুন এবং কনফার্মেশন পান।
+   874→                  </p>
+   875→                  <p className="mt-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+   876→                    আপনি এখন লগইন করে কমিউনিটিতে যোগ দিতে পারবেন।
+   877→                  </p>
+   878→                </div>
+   879→
+   880→                {/* Payment Instructions */}
+   881→                <div className="rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-5 mb-6">
+   882→                  <div className="flex items-center justify-between mb-3">
+   883→                    <div>
+   884→                      <p className="text-xs text-muted-foreground mb-1">বিকাশ পার্সোনাল নম্বর</p>
+   885→                      <p suppressHydrationWarning className="text-2xl font-bold tracking-wider">{registrationNumber}</p>
+   886→                    </div>
+   887→                    <Button variant="outline" size="sm" onClick={copyNumber}>
+   888→                      <Copy className="h-3.5 w-3.5 mr-1" /> কপি
+   889→                    </Button>
+   890→                  </div>
+   891→                  <div className="flex items-center justify-between pt-3 border-t border-emerald-500/20">
+   892→                    <span className="text-sm text-muted-foreground">রেজিস্ট্রেশন ফি</span>
+   893→                    <span suppressHydrationWarning className="text-xl font-bold text-emerald-600">{toBnBDT(registrationFee)}</span>
+   894→                  </div>
+   895→                </div>
+   896→
+   897→                {/* Summary */}
+   898→                <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-sm mb-6">
+   899→                  <p className="font-semibold mb-2">আপনার তথ্য:</p>
+   900→                  <div className="grid grid-cols-2 gap-2 text-muted-foreground">
+   901→                    <span>নাম:</span><span className="font-medium text-foreground">{form.name}</span>
+   902→                    <span>ফোন:</span><span className="font-medium text-foreground">{form.phone}</span>
+   903→                    <span>গ্রাম:</span><span className="font-medium text-foreground">{form.village || "—"}</span>
+   904→                    <span>থানা:</span><span className="font-medium text-foreground">{form.thana || "—"}</span>
+   905→                    <span>জেলা:</span><span className="font-medium text-foreground">{form.district}</span>
+   906→                  </div>
+   907→                </div>
+   908→
+   909→                <div className="flex items-start gap-2 mb-6">
+   910→                  <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+   911→                  <p className="text-xs text-muted-foreground">
+   912→                    টাকা পাঠিয়ে লাস্ট নম্বর অথবা একটি স্ক্রিনশট আমাদের WhatsApp/Messenger-এ পাঠান। রেজিস্ট্রেশন কনফার্ম হলে ২৪-৪৮ ঘন্টার মধ্যে ডেলিভারি পাবেন।
+   913→                  </p>
+   914→                </div>
+   915→
+   916→                <div className="flex flex-col sm:flex-row gap-3">
+   917→                  <Button className="flex-1 h-11" onClick={() => navigateTo("community")}>
+   918→                    <Users className="h-4 w-4 mr-2" /> কমিউনিটিতে যান
+   919→                  </Button>
+   920→                  <Button variant="outline" className="flex-1 h-11" onClick={() => navigateTo("home")}>
+   921→                    <ArrowRight className="h-4 w-4 mr-2" /> হোম পেজে যান
+   922→                  </Button>
+   923→                </div>
+   924→              </CardContent>
+   925→            </Card>
+   926→          )}
+   927→        </div>
+   928→      </div>
+   929→    </section>
+   930→  );
+   931→}
+   932→
